@@ -1,12 +1,12 @@
 # Sơ đồ chân và đấu nối phần cứng SmartParking
 
-Sơ đồ chân và quy ước cấp nguồn áp dụng cho board **ESP32 NodeMCU-32S (CH340) bản 38 chân** (19 chân mỗi bên) cùng danh mục linh kiện tại [PROPOSAL.md](../references/PROPOSAL.md) và [tech-stack.md](tech-stack.md). Toàn bộ hệ thống dùng 7 chân GPIO sạch, không đụng chân strapping, không xung đột ADC2 khi bật Wi-Fi và tách theo hai bên board để dễ đi dây trên breadboard MB-102.
+Sơ đồ chân và quy ước cấp nguồn áp dụng cho board **ESP32 (CH340) bản 30 chân** (15 chân mỗi bên, tương thích dòng NodeMCU-32S trong đề xuất) cùng danh mục linh kiện tại [PROPOSAL.md](../references/PROPOSAL.md) và [tech-stack.md](tech-stack.md). Toàn bộ hệ thống dùng 7 chân GPIO sạch, không đụng chân strapping, không xung đột ADC2 khi bật Wi-Fi và tách theo hai bên board để dễ đi dây trên breadboard MB-102.
 
 Chức năng `WiFiManager` (ID 8) tự mở Captive Portal khi chưa có mạng hoặc không kết nối được Wi-Fi cũ, không dùng thêm nút nhấn vật lý ngoài.
 
 ## Bảng phân bổ chân GPIO
 
-| GPIO | Vị trí (bản 38 chân) | Chức năng | Linh kiện và chân nối | Kiểu chân | Lý do chọn chân |
+| GPIO | Vị trí (bản 30 chân) | Chức năng | Linh kiện và chân nối | Kiểu chân | Lý do chọn chân |
 | --- | --- | --- | --- | --- | --- |
 | `GPIO 34` | Mặt trái | ID 4: giám sát ánh sáng | Cảm biến quang trở LDR MKE-S02 (`SIG`) | Analog Input (`ADC1_CH6`) | Thuộc ADC1 nên đọc analog ổn định khi bật Wi-Fi; tận dụng chân chỉ nhập (input-only). |
 | `GPIO 35` | Mặt trái | ID 1: giám sát ô đỗ xe | HC-SR04 (`ECHO`, qua cầu chia áp 1 kΩ và 2 kΩ) | Digital Input | Chân chỉ nhập; cầu chia áp kéo sẵn điện trở 2 kΩ xuống `GND` nên không cần kéo nội. |
@@ -16,23 +16,24 @@ Chức năng `WiFiManager` (ID 8) tự mở Captive Portal khi chưa có mạng 
 | `GPIO 18` | Mặt phải | ID 2: điều khiển thanh chắn | Servo SG90 (`PWM`, dây cam hoặc vàng) | PWM Output | Hỗ trợ PWM ổn định cho `ESP32Servo`, không phát xung nhiễu làm giật thanh chắn khi bật nguồn. |
 | `GPIO 19` | Mặt phải | ID 5: điều khiển đèn chỉ dẫn | LED RGB WS2812B MKE-M22 (`DIN` / `SIG`) | Digital Output | Chân I/O sạch nằm cạnh `GPIO 18`, truyền tín hiệu dữ liệu ổn định cho `Adafruit_NeoPixel`. |
 
-Nhóm chân mặt trái (`GPIO 34, 35, 32, 33, 25`) thuộc các luồng ID 1, ID 3 và ID 4; nhóm chân mặt phải (`GPIO 18, 19`) thuộc các luồng ID 2 và ID 5. Hai chân I2C mặc định (`GPIO 21, 22`) và UART2 (`GPIO 16, 17`) vẫn để trống.
+Nhóm chân mặt trái (`GPIO 34, 35, 32, 33, 25`) thuộc các luồng ID 1, ID 3 và ID 4; nhóm chân mặt phải (`GPIO 18, 19`) thuộc các luồng ID 2 và ID 5. Trên board 30 chân, nhãn chân thường in dạng `D34`, `G34` hoặc `IO34` tùy lô mạch và tương ứng trực tiếp với số GPIO trong mã nguồn. Hai chân I2C mặc định (`GPIO 21, 22`) và UART2 (`GPIO 16, 17`) vẫn để trống.
 
-## Nhóm chân tránh dùng trên ESP32 NodeMCU-32S
+## Nhóm chân tránh dùng trên ESP32 bản 30 chân
 
-- **`GPIO 6-11`:** nối trực tiếp chip SPI Flash nội bộ, tuyệt đối không dùng.
+Trên bản 30 chân, 6 chân SPI Flash nội bộ (`GPIO 6-11`) và `GPIO 0` (chỉ nối nút `BOOT` trên mạch) không đưa ra hàng chân cắm ngoài. Các chân cần tránh hoặc lưu ý khi đấu nối gồm:
+
 - **`GPIO 1, 3` (`TX0`, `RX0`):** đường UART0 nối chip CH340 phục vụ nạp firmware và Serial Monitor.
-- **`GPIO 0, 2, 12, 15`:** chân strapping quyết định chế độ boot và điện áp flash (đặc biệt `GPIO 12` bị kéo mức cao lúc bật nguồn sẽ làm mạch không khởi động, `GPIO 2` kéo cao dễ gây lỗi nạp code).
+- **`GPIO 2, 12, 15`:** chân strapping quyết định chế độ boot và điện áp flash (đặc biệt `GPIO 12` bị kéo mức cao lúc bật nguồn sẽ làm mạch không khởi động, `GPIO 2` kéo cao dễ gây lỗi nạp code).
 - **`GPIO 4, 13, 14, 25, 26, 27` (ADC2):** không dùng để đọc tín hiệu analog (`analogRead`) vì bộ ADC2 bị khóa khi ESP32 bật Wi-Fi; vẫn dùng được cho tín hiệu số thông thường.
-- **`GPIO 34, 35, 36, 39`:** chỉ hỗ trợ đầu vào (input-only) và không có điện trở kéo lên hoặc kéo xuống nội.
+- **`GPIO 34, 35, 36, 39` (`D34`, `D35`, `VP`, `VN`):** chỉ hỗ trợ đầu vào (input-only) và không có điện trở kéo lên hoặc kéo xuống nội.
 
 ## Quy ước cấp nguồn và đấu nối an toàn
 
-Nguồn chính của mô hình là **Adapter 5 V, 2 A** nối qua jack DC cái đấu vít vào hai thanh nguồn `+5 V` và `GND` trên breadboard MB-102. Toàn bộ chân `GND` của Adapter, ESP32, cầu chia áp và các linh kiện nối chung về cùng thanh `GND`.
+Nguồn chính của mô hình là **Adapter 5 V, 2 A** nối qua jack DC cái đấu vít vào hai thanh nguồn `+5 V` và `GND` trên breadboard MB-102. Trên bản 30 chân (hướng cổng USB xuống dưới), chân `VIN` (`5V`) nằm ở góc dưới mặt trái cạnh một chân `GND`, còn chân `3V3` nằm ở góc dưới mặt phải cạnh chân `GND` thứ hai; đối chiếu đúng nhãn in trên mạch trước khi cấp nguồn và nối chung toàn bộ `GND` về cùng thanh `GND`. Nếu thân mạch rộng che kín một bên hàng lỗ trên breadboard MB-102, đi dây trước ở mặt dưới hoặc cắm bằng dây Dupont đực-cái.
 
 | Linh kiện | Nguồn cấp | Ghi chú điện áp và đấu nối |
 | --- | --- | --- |
-| ESP32 NodeMCU-32S (CH340) | Thanh `+5 V` vào chân `VIN` (`5V`) | Chỉ cấp vào `VIN` khi chạy độc lập không cắm cáp USB máy tính. |
+| ESP32 bản 30 chân (CH340) | Thanh `+5 V` vào chân `VIN` (`5V`) | Chỉ cấp vào `VIN` khi chạy độc lập không cắm cáp USB máy tính. |
 | HC-SR04 | Thanh `+5 V` | Chân `ECHO` xuất mức 5 V nên bắt buộc đi qua cầu chia áp 1 kΩ và 2 kΩ trước khi vào `GPIO 35`. |
 | Servo SG90 | Thanh `+5 V` | Không lấy nguồn từ chân `3V3` hay nguồn USB yếu vì dòng kéo khi quay dễ làm sụt áp và reset ESP32. |
 | LED RGB WS2812B MKE-M22 | Thanh `+5 V` | Cấp từ thanh `+5 V` chung; dây tín hiệu từ `GPIO 19` giữ ngắn để nhận tốt mức logic 3,3 V. |
