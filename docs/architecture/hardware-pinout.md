@@ -86,3 +86,15 @@ Một số thông số phụ thuộc vào lô linh kiện và kết cấu mô h�
 3. **Hiệu chỉnh dải ADC cho LDR MKE-S02:** đọc giá trị `analogRead(Pins::LIGHT_LDR)` (thang 12 bit `0-4095`) lúc che tối và lúc chiếu sáng mạnh để xác định chiều tăng giảm và mốc quy đổi sang `0-100%`.
 4. **Hiệu chỉnh góc đóng mở cho Servo SG90:** thử góc quay trước khi gắn thanh chắn cố định để tránh thanh chắn va khung hộp làm kẹt bánh răng.
 5. **Rà nguồn lần cuối trước khi cấp điện:** xác nhận đúng cực tính `+5 V` và `GND` từ jack DC, các dây `GND` đã thông mạch chung và không cắm song song Adapter vào `VIN` với cáp USB.
+
+### Kết quả đo kiểm thực tế (Chặng 2a)
+
+| Hạng mục / Linh kiện | Thông số & Kết quả đo kiểm |
+| --- | --- |
+| Cầu chia áp (`GPIO 35`) | Ghép 3 điện trở `1 kΩ` (`R1 = 1 kΩ`, `R2 = 1 kΩ + 1 kΩ = 2 kΩ`); đã kiểm chứng tỉ lệ 2/3 bằng ADC ESP32 (`3,3 V → ~2,2 V`). |
+| HC-SR04 (`GPIO 32`, `GPIO 35`) | Đọc đúng khoảng cách; khi rút dây `ECHO` (timeout) trả `distance_cm = null`, `status = UNKNOWN`. |
+| Cảm biến hồng ngoại IR (`GPIO 33`, `3,3 V`) | `IR_OBSTACLE_LEVEL = LOW`. |
+| Còi Active Buzzer MKE-M03 (`GPIO 25`, `3,3 V`) | `BUZZER_ON_LEVEL = HIGH`, âm lượng đạt ở nguồn `3,3 V` (chốt dùng nguồn `3,3 V`). |
+| LDR MKE-S02 (`GPIO 34`, `3,3 V`) | Biến thiên ngược (`ADC_DARK ≈ 2388` → `0%`, `ADC_BRIGHT = 0` → `100%`), đọc ổn định khi bật Wi-Fi. |
+| Servo SG90 (`GPIO 18`, `+5 V`) | 10 chu kỳ đóng/mở liên tiếp ổn định, không reset ESP32, không giật lúc khởi động; góc `0°` êm không rít (tạm chốt `0°` đóng / `90°` mở, hiệu chỉnh lại khi lắp hộp 3D). |
+| LED RGB WS2812B MKE-M22 (`GPIO 19`, `+5 V`) | Đúng chuẩn `NEO_GRB + NEO_KHZ800` (`LED_COUNT = 1`); lên chuẩn 3 màu `RED`, `GREEN`, `OFF`, không đảo kênh màu, không chớp loạn. |
