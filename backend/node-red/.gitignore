@@ -1,0 +1,14 @@
+# Bí mật và chứng chỉ cục bộ
+.env
+flows_cred.json
+.flows_cred.json.backup
+*.crt
+*.pem
+
+# Tệp runtime, cache và sao lưu tự sinh của Node-RED
+.config.*.json
+.config.*.json.backup
+.flows.json.backup
+context/
+lib/
+node_modules/
