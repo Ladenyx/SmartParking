@@ -1,6 +1,7 @@
 #include "parking_logic.h"
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 
 namespace ParkingLogic {
 const char* slotStatusToString(SlotStatus status) {
@@ -13,13 +14,12 @@ const char* slotStatusToString(SlotStatus status) {
     default:
         return "UNKNOWN";
     }
-    return "UNKNOWN";
 }
 
 SlotStatus classifySlotStatus(bool valid
                             , float distanceCm
                             , SlotStatus previousStatus
-                            , const OccupanyThresholds& thresholds) {
+                            , const OccupancyThresholds& thresholds) {
     if (!valid) return SlotStatus::UNKNOWN;
     if (distanceCm < thresholds.occupiedCm) return SlotStatus::OCCUPIED;
     if (distanceCm > thresholds.emptyCm) return SlotStatus::EMPTY;
@@ -59,7 +59,7 @@ bool shouldPublishLightChange(int currentPercent, int lastPublishedPercent, int 
 
 bool isValidGateAction(const char* action) {
     if (action != nullptr && (strcmp(action, "OPEN") == 0
-                            || strcmp(action, "CLOSED") == 0)
+                            || strcmp(action, "CLOSE") == 0)
                             ) {
         return true;
     }
