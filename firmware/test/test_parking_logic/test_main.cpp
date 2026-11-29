@@ -43,13 +43,15 @@ void test_light_change_threshold() {
     TEST_ASSERT_TRUE(shouldPublishLightChange(100, -1, 3) == true);
     TEST_ASSERT_TRUE(shouldPublishLightChange(52, 50, 3) == false);
     TEST_ASSERT_TRUE(shouldPublishLightChange(47, 50, 3) == true);
+    TEST_ASSERT_TRUE(shouldPublishLightChange(53, 50, 3) == true);
 }
 
 void test_gate_action_and_led_color_validation() {
     TEST_ASSERT_TRUE(isValidGateAction("OPEN") == true);
-    TEST_ASSERT_TRUE(isValidGateAction("CLOSED") == true);
+    TEST_ASSERT_TRUE(isValidGateAction("CLOSE") == true);
+    TEST_ASSERT_TRUE(isValidGateAction("CLOSED") == false);
     TEST_ASSERT_TRUE(isValidGateAction("open") == false);
-    TEST_ASSERT_TRUE(isValidGateAction("closed") == false);
+    TEST_ASSERT_TRUE(isValidGateAction("close") == false);
     TEST_ASSERT_TRUE(isValidGateAction("random") == false);
     TEST_ASSERT_TRUE(isValidGateAction(nullptr) == false);
 
