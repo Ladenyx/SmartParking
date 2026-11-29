@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
-namespace ultrasonic {
-
-}
+namespace Ultrasonic {
+void init();
+bool readDistanceCm(float& outCm);
+} // Ultrasonic namespace
