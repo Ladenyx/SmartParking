@@ -11,7 +11,7 @@ WiFiClientSecure tlsClient; // kenh mang ma hoa TLS
 PubSubClient mqtt(tlsClient); // client MQTT chay tren kenh TLS
 MessageHandler userMessageHandler = nullptr; // luu callback nhan tin
 ConnectedHandler userConnectedHandler = nullptr; // luu callback khi noi thanh cong
-bool attempedOnce = false;
+bool attemptedOnce = false;
 unsigned long lastRetryMs = 0;
 
 void rawMqttCallback(char* topic, uint8_t* payload, unsigned int length) {
@@ -24,9 +24,9 @@ bool tryConnect() {
     // Sinh clientId duy nhat gan MAC chip de khong trung voiw MQTTX
     String clientId = "smartparking-esp32-" + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
 
-    mqtt.connect(clientId.c_str(), Secrets::MQTT_USER, Secrets::MQTT_PASS);
+    // TODO (ID 6)
 
-    if (mqtt.connected()) {
+    if (mqtt.connect(clientId.c_str(), Secrets::MQTT_USER, Secrets::MQTT_PASS)) {
         Serial.println("[MQTT] TLS connected");
 
         if (userConnectedHandler != nullptr) {
@@ -61,8 +61,8 @@ bool isConnected() {
 void loop() {
     if (!mqtt.connected()) {
         unsigned long now = millis();
-        if (!attempedOnce || (now - lastRetryMs >= 5000)) {
-            attempedOnce = true;
+        if (!attemptedOnce || (now - lastRetryMs >= 5000)) {
+            attemptedOnce = true;
             lastRetryMs = now;
             tryConnect();
         }
