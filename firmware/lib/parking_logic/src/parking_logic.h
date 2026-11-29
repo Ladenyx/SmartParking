@@ -23,5 +23,8 @@ SlotStatus classifySlotStatus(bool valid
                             , SlotStatus previousStatus
                             , const OccupanyThresholds& thresholds = DEFAULT_THRESHOLDS);
 float roundDistanceOneDecimal(float distanceCm);
-
+uint8_t adcToLightPercent(int adcRaw, int adcDark, int adcBright);
+bool shouldPublishLightChange(int currentPercent, int lastPublishedPercent, int thresholdsPercent);
+bool isValidGateAction(const char* action);
+bool isValidLedColor(const char* color);
 }
