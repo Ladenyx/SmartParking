@@ -13,8 +13,8 @@ bool applyAction(const char* action
             ) {
         
     (void)action;
-    (void)outState;
-    (void)outError;
+    outState = currentState();
+    outError = "NOT_IMPLEMENTED";
     return false;
 }
 

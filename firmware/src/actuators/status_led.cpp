@@ -11,8 +11,8 @@ bool applyColor(const char* color
                 , const char*& outColor
                 , const char*& outError) {
     (void)color;
-    (void)outColor;
-    (void)outError;
+    outColor = currentColor();
+    outError = "NOT_IMPLEMENTED";
     return false;
 }
 
