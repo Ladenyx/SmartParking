@@ -1,6 +1,6 @@
 #pragma once
 
-namespace topics {
+namespace Topics {
 constexpr char SLOT_STATE[] = "smartparking/slot/state";
 constexpr char LIGHT_STATE[] = "smartparking/light/state";
 constexpr char GATE_CMD[] = "smartparking/gate/cmd";

@@ -1,14 +1,34 @@
 #include <Arduino.h>
-#include "pins.h"
-                                                                       
-void setup() {                                                     
-  Serial.begin(115200);                                            
-  analogReadResolution(12);                                        
-}                                                                  
-                                                                    
-void loop() {                                                      
-  int raw = analogRead(Pins::SLOT_ECHO);                                  
-  int mv  = analogReadMilliVolts(Pins::SLOT_ECHO);                        
-  Serial.printf("ADC=%d | V_out=%d mV\n", raw, mv);                
-  delay(500);                                                      
+#include "edge/obstacle_guard.h"
+#include "sensors/ultrasonic.h"
+#include "sensors/light_sensor.h"
+#include "actuators/barrier.h"
+#include "actuators/status_led.h"
+#include "net/wifi_portal.h"
+#include "net/mqtt_link.h"
+#include "app/telemetry.h"
+
+void setup() {
+  Serial.begin(115200);
+  ObstacleGuard::startTask();
+
+  Ultrasonic::init();
+  LightSensor::init();
+  Barrier::init();
+  StatusLed::init();
+
+  WifiPortal::connectOrStartPortal();
+  MqttLink::init(Telemetry::handleCommand, Telemetry::onMqttConnected);
+}
+
+void loop() {
+  WifiPortal::loop();
+
+  if (WifiPortal::isConnected()) {
+    MqttLink::loop();
+  }
+
+  if (MqttLink::isConnected()) {
+    Telemetry::loop();
+  }
 }
