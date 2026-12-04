@@ -758,10 +758,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có dữ liệu",
-        "valueType": "str",
-        "x": 180,
-        "y": 160,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 920,
+        "y": 420,
         "wires": []
     },
     {
@@ -782,10 +782,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có dữ liệu",
-        "valueType": "str",
-        "x": 170,
-        "y": 280,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 910,
+        "y": 480,
         "wires": []
     },
     {
@@ -807,8 +807,8 @@
         "iconPosition": "left",
         "payload": "RED",
         "payloadType": "str",
-        "topic": "topic",
-        "topicType": "msg",
+        "topic": "led",
+        "topicType": "str",
         "buttonColor": "",
         "textColor": "",
         "iconColor": "",
@@ -822,7 +822,9 @@
         "x": 450,
         "y": 380,
         "wires": [
-            []
+            [
+                "903533a9aca9bdda"
+            ]
         ]
     },
     {
@@ -844,8 +846,8 @@
         "iconPosition": "left",
         "payload": "GREEN",
         "payloadType": "str",
-        "topic": "topic",
-        "topicType": "msg",
+        "topic": "led",
+        "topicType": "str",
         "buttonColor": "",
         "textColor": "",
         "iconColor": "",
@@ -859,7 +861,9 @@
         "x": 450,
         "y": 440,
         "wires": [
-            []
+            [
+                "903533a9aca9bdda"
+            ]
         ]
     },
     {
@@ -881,8 +885,8 @@
         "iconPosition": "left",
         "payload": "OPEN",
         "payloadType": "str",
-        "topic": "topic",
-        "topicType": "msg",
+        "topic": "gate",
+        "topicType": "str",
         "buttonColor": "",
         "textColor": "",
         "iconColor": "",
@@ -896,7 +900,9 @@
         "x": 460,
         "y": 200,
         "wires": [
-            []
+            [
+                "903533a9aca9bdda"
+            ]
         ]
     },
     {
@@ -918,8 +924,8 @@
         "iconPosition": "left",
         "payload": "CLOSE",
         "payloadType": "str",
-        "topic": "topic",
-        "topicType": "msg",
+        "topic": "gate",
+        "topicType": "str",
         "buttonColor": "",
         "textColor": "",
         "iconColor": "",
@@ -933,7 +939,9 @@
         "x": 470,
         "y": 260,
         "wires": [
-            []
+            [
+                "903533a9aca9bdda"
+            ]
         ]
     },
     {
@@ -955,8 +963,8 @@
         "iconPosition": "left",
         "payload": "OFF",
         "payloadType": "str",
-        "topic": "topic",
-        "topicType": "msg",
+        "topic": "led",
+        "topicType": "str",
         "buttonColor": "",
         "textColor": "",
         "iconColor": "",
@@ -970,7 +978,95 @@
         "x": 450,
         "y": 320,
         "wires": [
-            []
+            [
+                "903533a9aca9bdda"
+            ]
+        ]
+    },
+    {
+        "id": "edb7b93a43f535e6",
+        "type": "mqtt in",
+        "z": "b4f914c21e9365df",
+        "name": "",
+        "topic": "smartparking/gate/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "a948f4e7bfdb785c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 400,
+        "y": 500,
+        "wires": [
+            [
+                "903533a9aca9bdda"
+            ]
+        ]
+    },
+    {
+        "id": "1fa1e7c7fadde552",
+        "type": "mqtt in",
+        "z": "b4f914c21e9365df",
+        "name": "",
+        "topic": "smartparking/led/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "a948f4e7bfdb785c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 400,
+        "y": 560,
+        "wires": [
+            [
+                "903533a9aca9bdda"
+            ]
+        ]
+    },
+    {
+        "id": "b38db2c8435117a2",
+        "type": "mqtt out",
+        "z": "b4f914c21e9365df",
+        "name": "",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "a948f4e7bfdb785c",
+        "x": 870,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "903533a9aca9bdda",
+        "type": "function",
+        "z": "b4f914c21e9365df",
+        "name": "Xử lý cổng và đèn",
+        "func": "const isGate = [\"gate\", \"smartparking/gate/state\"].includes(msg.topic);\nconst isLed = [\"led\", \"smartparking/led/state\"].includes(msg.topic);\nif (!isGate && !isLed) return null;\n\nconst device = isGate ? \"gate\" : \"led\";\nconst field = isGate ? \"state\" : \"color\";\nconst key = \"pending_\" + device;\nconst colors = [\"OFF\", \"RED\", \"GREEN\"];\nconst parking = global.get(\"parking_state\") ?? {};\n\nfunction output(text, command = null) {\n    const ui = { payload: text };\n    return isGate ? [command, ui, null] : [command, null, ui];\n}\n\n// xử lý yêu cầu từ Dashboard\nif (msg.topic === device) {\n    const allowed = isGate ? [\"OPEN\", \"CLOSE\"] : colors;\n    if (!allowed.includes(msg.payload)) {\n        node.warn(\"Lệnh không hợp lệ cho \" + device);\n        return null;\n    }\n\n    // cmdId đc lưu vào pending_gate gửi cho ESP32\n    // khi ESP32 phản hổi, hàm so sánh với ack.cmd_id với mã pending\n    const cmdId = `${device}-${Date.now()}-${msg._msgid}`;\n    context.set(key, cmdId);\n    // thông báo timeout\n    setTimeout(() => {\n        if (context.get(key) !== cmdId) return;\n        context.set(key, null);\n        const actual = global.get(\"parking_state\")?.[device]?.[field]\n            ?? \"Chưa có dữ liệu\";\n        node.send(output(actual + \" - Hết thời gian chờ ESP32\"));\n    }, 5000);\n\n    const command = {\n        topic: `smartparking/${device}/cmd`,\n        payload: {\n            cmd_id: cmdId,\n            [isGate ? \"action\" : \"color\"]: msg.payload\n        }\n    };\n    const actual = parking[device]?.[field] ?? \"Chưa có dữ liệu\";\n    return output(actual + \" - Đang chờ ESP32\", command);\n}\n\n//  xử lý trạng thái do ESP32 gửi về (ack la payload do ESP32 tra ve)\nconst ack = msg.payload;\nconst allowed = isGate ? [\"OPEN\", \"CLOSED\"] : colors;\n\nconst validId = ack?.cmd_id === null\n    || (typeof ack?.cmd_id === \"string\" && ack.cmd_id.trim() !== \"\");\nconst validError = ack?.ok === true ? ack.error === null :\n    ack?.ok === false && typeof ack.error === \"string\" && ack.error.trim() !== \"\";\n\nif (!validId || !validError || !allowed.includes(ack[field])\n    || !Number.isInteger(ack.uptime_ms) || ack.uptime_ms < 0) {\n        node.warn(\"Bản tin trạng thái không hợp lệ trên \" + msg.topic);\n        return null;\n}\n\nconst actual = ack[field];\nconst now = new Date(Date.now() + 7 * 3600000).toISOString().replace(\"Z\", \"+07:00\");\nglobal.set(\"parking_state\", {\n    ...parking,\n    [device]: {\n        [field]: actual,\n        last_cmd_id: ack.cmd_id,\n        ok: ack.ok,\n        error: ack.error,\n        updated_at: now\n    }\n});\n\n// id của lệnh gần nhất đang chờ ESP32 phản hồi\nconst pending = context.get(key);\nif (!pending) return output(actual);\nif (msg.retain === true || ack.cmd_id !== pending) {\n    return output(actual + \" - Đang chờ ESP32\");\n}\ncontext.set(key, null);\nreturn output(ack.ok ? actual : actual + \" - Lỗi: \" + ack.error);",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"pending_gate\", null);\ncontext.set(\"pending_led\", null);\n\nconst parking = global.get(\"parking_state\") ?? {};\nnode.send([\n    null,\n    { payload: parking.gate?.state ?? \"Chưa có dữ liệu\" },\n    { payload: parking.led?.color ?? \"Chưa có dữ liệu\" }\n]);",
+        "finalize": "",
+        "libs": [],
+        "x": 690,
+        "y": 420,
+        "wires": [
+            [
+                "b38db2c8435117a2"
+            ],
+            [
+                "f6de2f58e187d7e2"
+            ],
+            [
+                "03fcf50bc3705dd5"
+            ]
         ]
     },
     {
@@ -979,8 +1075,8 @@
         "z": "8b5e2bd80427c35c",
         "group": "748c8633d46935af",
         "order": 1,
-        "width": "6",
-        "height": "1",
+        "width": "0",
+        "height": "0",
         "name": "Câu trả lời",
         "label": "Câu trả lời",
         "format": "{{msg.payload}}",
@@ -989,12 +1085,12 @@
         "font": "",
         "fontSize": 16,
         "color": "#717171",
-        "wrapText": false,
+        "wrapText": true,
         "className": "",
-        "value": "Chưa có câu hỏi",
-        "valueType": "str",
-        "x": 190,
-        "y": 240,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 1090,
+        "y": 400,
         "wires": []
     },
     {
@@ -1030,9 +1126,105 @@
         "passthru": false,
         "dropdownOptions": [],
         "x": 170,
-        "y": 300,
+        "y": 400,
         "wires": [
-            []
+            [
+                "5b8ce8f4d2c2b3c1"
+            ]
+        ]
+    },
+    {
+        "id": "5b8ce8f4d2c2b3c1",
+        "type": "function",
+        "z": "8b5e2bd80427c35c",
+        "name": "Tạo yêu cầu Gemini",
+        "func": "const socket = msg._client?.socketId ?? \"shared\";\nmsg.gemini_request_key = \"gemini_request_\" + socket;\nflow.set(msg.gemini_request_key, msg._msgid);\n\nconst question = msg.payload?.question;\nif (typeof question !== \"string\" || question.trim() === \"\") {\n    msg.gemini_error = \"QUESTION_REQUIRED\";\n    return [null, msg];\n}\n\n\nconst apikey = env.get(\"GEMINI_API_KEY\")?.trim();\nconst model = env.get(\"GEMINI_MODEL\")?.trim();\nif (!apikey || !model) {\n    node.warn(\"Missing GEMINI_API_KEY or GEMINI_MODEL\");\n    msg.gemini_error = \"GEMINI_UNAVAILABLE\";\n    return [null, msg];\n}\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\nconst parking = global.get(\"parking_state\") ?? {};\nconst saved = global.get(\"daily_stats\", \"localfilesystem\");\n\nconst daily = saved?.date === today ? saved : {\n    date: today,\n    visit_count: 0,\n    active_session_start: saved?.active_session_start ?? null,\n    last_duration_min: null,\n    updated_at: now\n};\nif (daily !== saved) {\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\n// bản ghi thông tin hệ thống sẽ gửi cho gemini đọc\nconst snapshot = {\n    generated_at: now,\n    device: {\n        status: parking.device?.status ?? \"OFFLINE\"\n    },\n    slot: {\n        status: parking.slot?.status ?? \"UNKNOWN\",\n        distance_cm: parking.slot?.distance_cm ?? null\n    },\n    light: {\n        light_pct: parking.light?.light_pct ?? null,\n        is_low_light: parking.light?.is_low_light ?? null\n    },\n    gate: {\n        state: parking.gate?.state ?? null\n    },\n    led: {\n        color: parking.led?.color ?? null\n    },\n    daily_stats: {\n        date: daily.date,\n        visit_count: daily.visit_count ?? null,\n        active_session_start: daily.active_session_start ?? null,\n        last_duration_min: daily.last_duration_min ?? null\n    }\n};\n\n// Gui du lieu cho Gemini\nmsg.url = \"https://generativelanguage.googleapis.com/v1beta/models/\" +\n    encodeURIComponent(model) + \":generateContent\";\nmsg.requestTimeout = 15000;\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"x-goog-api-key\": apikey\n};\nmsg.payload = {\n    system_instruction: {\n        parts: [{\n            text: \"Bạn là trợ lý tra cứu SmartParking. Trả lời bằng tiếng Việt \" +\n                \"chỉ dựa trên dữ liệu JSON. Với giá trị null hoặc UNKNOWN, \" +\n                \"hãy nói chưa có dữ liệu. Với yêu cầu mở cổng hoặc đổi đèn, \" +\n                \"hãy hướng dẫn người dùng thao tác trên Dashboard.\"\n        }]\n    },\n    contents: [{\n        role: \"user\",\n        parts: [{\n            text: \"Dữ liệu bãi đỗ (JSON):\\n\" + JSON.stringify(snapshot) +\n                \"\\n\\n Câu hỏi: \" + question.trim()\n        }]\n    }]\n};\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 340,
+        "y": 400,
+        "wires": [
+            [
+                "4916388536d1d449"
+            ],
+            [
+                "86e03a8ed69c7bb9"
+            ]
+        ]
+    },
+    {
+        "id": "4916388536d1d449",
+        "type": "http request",
+        "z": "8b5e2bd80427c35c",
+        "name": "HTTP Gemini",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 540,
+        "y": 360,
+        "wires": [
+            [
+                "86e03a8ed69c7bb9"
+            ]
+        ]
+    },
+    {
+        "id": "86e03a8ed69c7bb9",
+        "type": "function",
+        "z": "8b5e2bd80427c35c",
+        "name": "Chuẩn hoá Gemini",
+        "func": "// kiem tra co phai la yeu cau moi nhat khong\nconst requestKey = msg.gemini_request_key;\nif (!requestKey || flow.get(requestKey) !== msg._msgid)\n    return null;\nflow.set(requestKey, undefined);\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\n\nconst status = msg.statusCode;\nconst httpOk = Number.isInteger(status) &&\n    status >= 200 && status < 300;\n\n// Lấy câu trả lời\nconst parts = httpOk && !msg.gemini_error && !msg.error\n    ? msg.payload?.candidates?.[0]?.content?.parts\n    : null;\n\nconst answer = Array.isArray(parts)\n    ? parts.filter(part => !part?.thought && typeof part?.text === \"string\")\n        .map(part => part.text).join(\"\").trim()\n    : \"\";\n\nconst empty = msg.gemini_error === \"QUESTION_REQUIRED\";\nconst result = answer\n    ? { ok: true, answer, answered_at: now}\n    : {\n        ok: false,\n        error: empty ? \"QUESTION_REQUIRED\" : \"GEMINI_UNAVAILABLE\",\n        message: empty\n            ? \"Vui lòng nhập câu hỏi.\"\n            : \"Không thể kết nối dịch vụ chatbot lúc này, vui lòng thử lại sau.\",\n        answered_at: now\n    };\n\nreturn { \n    _client: msg._client,\n    payload: result\n}",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 730,
+        "y": 400,
+        "wires": [
+            [
+                "7015e88089a8b6a1"
+            ]
+        ]
+    },
+    {
+        "id": "7015e88089a8b6a1",
+        "type": "change",
+        "z": "8b5e2bd80427c35c",
+        "name": "",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\t(\t    $text := payload.ok ? payload.answer : payload.message;\t    $lines := payload.ok and $not($contains($text, /\\r?\\n/))\t        ? $replace($text, /[ \\t]+[-*][ \\t]+/, \"\\n- \")\t        : $text;\t    $bullets := $replace($lines, /^[ \\t]*\\*[ \\t]+/m, \"- \");\t    $clean := $replace($bullets, /\\*\\*([^\\r\\n]+?)\\*\\*/, \"$1\");\t    $safe := $replace($replace($replace($clean, \"&\", \"&amp;\"), \"<\", \"&lt;\"), \">\", \"&gt;\");\t    $replace($safe, /\\r?\\n/, \"<br>\")\t)",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 920,
+        "y": 400,
+        "wires": [
+            [
+                "71f463823fca8001"
+            ]
         ]
     }
 ]
