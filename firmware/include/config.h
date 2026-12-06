@@ -27,6 +27,6 @@ constexpr uint16_t SERVO_MIN_PULSE_US = 500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
 
 // ID 5: LED RGB WS2812B MKE-M22 (nguồn +5 V Adapter, chuẩn màu NEO_GRB + NEO_KHZ800)
-constexpr uint16_t LED_COUNT = 1;
+constexpr uint16_t LED_COUNT = 3;
 constexpr uint8_t LED_BRIGHTNESS = 60;
 } // namespace Config

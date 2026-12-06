@@ -35,7 +35,7 @@ namespace StatusLed {
             return false;
         }
 
-        pixel.setPixelColor(0, rgb);
+        pixel.fill(rgb);
         pixel.show();
         outColor = current;
         return true;
