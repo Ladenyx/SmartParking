@@ -1,12 +1,15 @@
 #include "mqtt_link.h"
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include "secrets.h"
 #include "topics.h"
+#include "wifi_portal.h"
 
 namespace MqttLink {
 namespace {
+constexpr char OFFLINE_MESSAGE[] = "{\"status\":\"OFFLINE\"}";
 WiFiClientSecure tlsClient; // kenh mang ma hoa TLS
 PubSubClient mqtt(tlsClient); // client MQTT chay tren kenh TLS
 MessageHandler userMessageHandler = nullptr; // luu callback nhan tin
@@ -24,10 +27,28 @@ bool tryConnect() {
     // Sinh clientId duy nhat gan MAC chip de khong trung voiw MQTTX
     String clientId = "smartparking-esp32-" + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
 
-    // TODO (ID 6)
+    if (mqtt.connect(clientId.c_str(), Secrets::MQTT_USER, Secrets::MQTT_PASS,
+                    Topics::DEVICE_STATUS, 1, true, OFFLINE_MESSAGE)) { // 4 tham so cuoi cau hinh Last Will
+        // subcribe topic cmd gate va led
+        if (!subscribeCmd(Topics::GATE_CMD) || !subscribeCmd(Topics::LED_CMD)) {
+            Serial.println("[MQTT] Subcribe failed");
+            tlsClient.stop();
+            return false;
+        }
 
-    if (mqtt.connect(clientId.c_str(), Secrets::MQTT_USER, Secrets::MQTT_PASS)) {
-        Serial.println("[MQTT] TLS connected");
+        JsonDocument doc;
+        doc["status"] = "ONLINE";
+        doc["uptime_ms"] = millis();
+
+
+        char payload[64];
+        serializeJson(doc, payload, sizeof(payload));
+        if (!publishRetained(Topics::DEVICE_STATUS, payload)) {
+            Serial.println("[MQTT] Publish ONLINE failed");
+            tlsClient.stop();
+            return false;
+        }
+        Serial.println("[MQTT] ONLINE");
 
         if (userConnectedHandler != nullptr) {
             userConnectedHandler();
@@ -49,13 +70,17 @@ void init(MessageHandler onMessage, ConnectedHandler onConnected) {
 
     // Cau hinh TLS
     tlsClient.setCACert(Secrets::EMQX_ROOT_CA);
+    tlsClient.setHandshakeTimeout(5);
+
     mqtt.setBufferSize(512); // truoc khi connect() de tranh cat goi JSON > 256 byte
     mqtt.setServer(Secrets::MQTT_HOST, Secrets::MQTT_PORT);
+    mqtt.setKeepAlive(15);
+    mqtt.setSocketTimeout(5);
     mqtt.setCallback(rawMqttCallback);
 }
 
 bool isConnected() {
-    return mqtt.connected();
+    return WifiPortal::isConnected() && mqtt.connected();
 }
 
 void loop() {
@@ -63,8 +88,8 @@ void loop() {
         unsigned long now = millis();
         if (!attemptedOnce || (now - lastRetryMs >= 5000)) {
             attemptedOnce = true;
-            lastRetryMs = now;
             tryConnect();
+            lastRetryMs = millis();
         }
 
         return;
