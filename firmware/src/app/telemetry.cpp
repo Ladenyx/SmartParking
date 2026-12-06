@@ -84,7 +84,6 @@ void updateSlot(unsigned long now) {
         slotFirstSent = true;
         lastSlotSendMs = now;
         Serial.printf("[ID 1 TX] %s\n", payload);
-        Serial.printf("[ID 4 TX] %s\n", payload);
     }
 }
 
@@ -110,6 +109,7 @@ void updateLight(unsigned long now) {
             lightFirstSent = true;
             lastSentLightPercent = percent;
             lastLightSendMs = now;
+            Serial.printf("[ID 4 TX] %s\n", payload);
         }
     }
 }
