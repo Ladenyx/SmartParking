@@ -31,4 +31,5 @@ void loop() {
   if (MqttLink::isConnected()) {
     Telemetry::loop();
   }
+  delay(5);
 }
