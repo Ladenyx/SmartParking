@@ -632,8 +632,8 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "OFFLINE",
-        "valueType": "str",
+        "value": "payload",
+        "valueType": "msg",
         "x": 580,
         "y": 240,
         "wires": []
