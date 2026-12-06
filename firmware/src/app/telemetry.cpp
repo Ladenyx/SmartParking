@@ -4,6 +4,8 @@
 #include "parking_logic.h"
 #include "sensors/light_sensor.h"
 #include "sensors/ultrasonic.h"
+#include "actuators/barrier.h"
+#include "actuators/status_led.h"
 #include "net/mqtt_link.h"
 #include "config.h"
 #include "topics.h"
@@ -22,6 +24,27 @@ bool lightFirstSent = false;
 int lastSentLightPercent = -1;
 unsigned long lastLightReadMs = 0;
 unsigned long lastLightSendMs = 0;
+
+// Hàm gửi phản hồi qua topic MQTT sau khi ESP32 xử lý một lệnh
+// field = "state":
+//  value: "OPEN" hoặc "CLOSED"
+// field = "color"
+//  value: "OFF", "RED" hoặc "GREEN"
+void publishAck(const char* topic, const char* field, const char* value,
+                const char* cmdId, bool ok, const char* error) {
+    JsonDocument doc;
+    doc["cmd_id"] = cmdId;
+    doc[field] = value;
+    doc["ok"] = ok;
+    doc["error"] = error;
+    doc["uptime_ms"] = millis();
+
+    String payload;
+    serializeJson(doc, payload);
+    if (!MqttLink::publishRetained(topic, payload.c_str())) {
+        Serial.printf("[MQTT] Publish failed: %s\n", topic);
+    }
+}
 
 void updateSlot(unsigned long now) {
     if (slotFirstSent && (now - lastSlotReadMs < READ_INTERVAL_MS)) {
@@ -98,9 +121,13 @@ void reset() {
     lastSentLightPercent = -1;
 }
 
+// Hàm đồng bộ trạng thái ESP32 với Node-RED khi kết nối MQTT thành công
 void onMqttConnected() {
     reset();
-    // TODO (ID 2, 5)
+    publishAck(Topics::GATE_STATE, "state", Barrier::currentState(),
+               nullptr, true, nullptr);
+    publishAck(Topics::LED_STATE, "color", StatusLed::currentColor(),
+               nullptr, true, nullptr);
 }
 
 void loop() {
@@ -109,17 +136,35 @@ void loop() {
     updateLight(now);
 }
 
-void handleCommand(const char* topic
-                    , const uint8_t* payload
-                    , unsigned int length
-                    ) {
-    (void)payload;
-    (void)length;
+void handleCommand(const char* topic, const uint8_t* payload, unsigned int length) {
+    const bool isGate = std::strcmp(topic, Topics::GATE_CMD) == 0;
+    const bool isLed = std::strcmp(topic, Topics::LED_CMD) == 0;
 
-    if (strcmp(topic, Topics::GATE_CMD) == 0) {
-        // TODO (ID 2)
-    } else if (strcmp(topic, Topics::LED_CMD) == 0) {
-        // TODO (ID 5)
+    if (!isGate && !isLed) return;
+
+    JsonDocument doc;
+    const auto parseError = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);
+    if (parseError) {
+        Serial.printf("[CMD] Invalid JSON on %s\n", topic);
+        return;
+    }
+
+    const char* cmdId = doc["cmd_id"].as<const char*>();
+    if (!cmdId || cmdId[0] == '\0') {
+        Serial.printf("[CMD] Missing cmd_id on %s\n", topic);
+        return;
+    }
+
+    const char* value = nullptr;
+    const char* error = nullptr;
+    if (isGate) {
+        const char* action = doc["action"].as<const char*>();
+        const bool ok = Barrier::applyAction(action, value, error);
+        publishAck(Topics::GATE_STATE, "state", value, cmdId, ok, error);
+    } else {
+        const char* color = doc["color"].as<const char*>();
+        const bool ok = StatusLed::applyColor(color, value, error);
+        publishAck(Topics::LED_STATE, "color", value, cmdId, ok, error);
     }
 }
 } //
