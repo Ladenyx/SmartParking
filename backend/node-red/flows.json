@@ -456,10 +456,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "UNKNOWN",
-        "valueType": "str",
-        "x": 2520,
-        "y": 1660,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 2680,
+        "y": 1620,
         "wires": []
     },
     {
@@ -480,10 +480,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có dữ liệu",
-        "valueType": "str",
-        "x": 2530,
-        "y": 1720,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 2690,
+        "y": 1680,
         "wires": []
     },
     {
@@ -504,10 +504,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có dữ liệu",
-        "valueType": "str",
-        "x": 2530,
-        "y": 1780,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 2690,
+        "y": 1740,
         "wires": []
     },
     {
@@ -528,10 +528,10 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có dữ liệu",
-        "valueType": "str",
-        "x": 2520,
-        "y": 1840,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 2720,
+        "y": 1800,
         "wires": []
     },
     {
@@ -557,19 +557,19 @@
         "segments": [
             {
                 "from": "0",
-                "color": "#5cd65c",
+                "color": "#ea5353",
                 "text": "",
                 "textType": "label"
             },
             {
-                "from": "4",
+                "from": "30",
                 "color": "#ffc800",
                 "text": "",
                 "textType": "label"
             },
             {
-                "from": "7",
-                "color": "#ea5353",
+                "from": "60",
+                "color": "#5cd65c",
                 "text": "",
                 "textType": "label"
             }
@@ -582,8 +582,8 @@
         "styleRounded": true,
         "styleGlow": false,
         "className": "",
-        "x": 3020,
-        "y": 1640,
+        "x": 2680,
+        "y": 1940,
         "wires": [
             []
         ]
@@ -606,11 +606,134 @@
         "color": "#717171",
         "wrapText": false,
         "className": "",
-        "value": "Chưa có số đo",
-        "valueType": "str",
-        "x": 3080,
-        "y": 1700,
+        "value": "payload",
+        "valueType": "msg",
+        "x": 2720,
+        "y": 2000,
         "wires": []
+    },
+    {
+        "id": "ed39333876f2c0f6",
+        "type": "mqtt in",
+        "z": "e667813c0cdedfd9",
+        "name": "",
+        "topic": "smartparking/slot/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "a948f4e7bfdb785c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 2160,
+        "y": 1640,
+        "wires": [
+            [
+                "769119e064082b9f"
+            ]
+        ]
+    },
+    {
+        "id": "4e97a9e5bd31968c",
+        "type": "inject",
+        "z": "e667813c0cdedfd9",
+        "name": "Reset 00:00",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "00 00 * * *",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "daily_reset",
+        "payload": "",
+        "payloadType": "date",
+        "x": 2180,
+        "y": 1740,
+        "wires": [
+            [
+                "769119e064082b9f"
+            ]
+        ]
+    },
+    {
+        "id": "769119e064082b9f",
+        "type": "function",
+        "z": "e667813c0cdedfd9",
+        "name": "Xử lý ô đỗ và thống kê",
+        "func": "// === Lay gio VN va doc du lieu hien tai ===\n\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\n\nconst parking = global.get(\"parking_state\") ?? {};\nconst slot = parking.slot ?? {\n    status: \"UNKNOWN\",\n    distance_cm: null,\n    updated_at: null\n};\n\nlet daily = global.get(\"daily_stats\", \"localfilesystem\");\nlet dailyChanged = false;\nif (!daily || daily.date !== today) {\n    daily = {\n        date: today,\n        visit_count: 0,\n        active_session_start: daily?.active_session_start ?? null,\n        last_duration_min: null,\n        updated_at: now\n    };\n    dailyChanged = true;\n}\n\n\n// === Reset ===\n\nif (msg.topic === \"daily_reset\") {\n    if (dailyChanged) {\n        global.set(\"daily_stats\", daily, \"localfilesystem\");\n    }\n    return [\n        {payload: slot.status},\n        {payload: slot.distance_cm ?? \"Chưa có dữ liệu\"},\n        {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n        {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n    ];\n}\n\n\n// === Validate MQTT message ===\n\nconst data = msg.payload;\nconst isObj = data !== null && typeof data === \"object\"\n                            && !Array.isArray(data);\nconst validStatus = isObj && [\"EMPTY\", \"OCCUPIED\", \"UNKNOWN\"].includes(data.status);\nconst validUptime = isObj && Number.isInteger(data.uptime_ms) && data.uptime_ms >= 0;\n\nlet validDistance = false;\nif (isObj) {\n    if (data.status === \"UNKNOWN\") {\n        validDistance = data.distance_cm === null;\n    } else {\n        validDistance = data.distance_cm === null\n                    || (typeof data.distance_cm === \"number\"\n                        && Number.isFinite(data.distance_cm)\n                        && data.distance_cm >= 0);\n    }\n}\n\nif (!validStatus || !validUptime || !validDistance) {\n    node.warn(\"INVALID smart/slot/state message\");\n    return null;\n}\n\n\n// === Cap nhat parking_state va daily_stats ===\n\nconst prevStatus = slot.status;\n\nglobal.set(\"parking_state\", {\n    ...parking,\n    slot: {\n        status: data.status,\n        distance_cm: data.distance_cm,\n        updated_at: now\n    }\n});\n\nif (prevStatus === \"EMPTY\" && data.status === \"OCCUPIED\") {\n    // Xe vao -> tang luot va tinh gio\n    daily.visit_count += 1;\n    daily.active_session_start = now;\n    dailyChanged = true;\n} else if (data.status === \"EMPTY\" && daily.active_session_start !== null) {\n    // Xe ra\n    const diffMs = Date.parse(now) - Date.parse(daily.active_session_start);\n    daily.last_duration_min = Math.max(0, Math.round(diffMs / 60000));\n    daily.active_session_start = null;\n    dailyChanged = true;\n} else if (prevStatus === \"UNKNOWN\" && data.status === \"OCCUPIED\"\n                    && daily.active_session_start === null) {\n    // Khoi dong luc xe dang dau san \n    // Tuc xe da dau truoc thoi diem reset va sau day van con dau\n    //  -> khong cong luot dau cua ngay hom qua tinh vao ngay hom nay\n    daily.active_session_start = now;\n    dailyChanged = true;\n}\n\nif (dailyChanged) {\n    daily.updated_at = now;\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\nreturn [\n    {payload: data.status},\n    {payload: data.distance_cm ?? \"Chưa có dữ liệu\"},\n    {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n    {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n];\n\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "// Code added here will be run once\n// whenever the node is started.\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\n\n\nconst parking = global.get(\"parking_state\") ?? {};\nif (!parking.slot) {\n    parking.slot = {\n        status: \"UNKNOWN\",\n        distance_cm: null,\n        updated_at: null\n    };\n    global.set(\"parking_state\", parking);\n}\n\n\nlet daily = global.get(\"daily_stats\", \"localfilesystem\");\nif (!daily || daily.date !== today) {\n    daily = {\n        date: today,\n        visit_count: 0,\n        active_session_start: daily?.active_session_start ?? null,\n        last_duration_min: null,\n        updated_at: now\n    };\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\n\nnode.send([\n    {payload: parking.slot.status},\n    {payload: parking.slot.distance_cm ?? \"Chưa có dữ liệu\"},\n    {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n    {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n]);",
+        "finalize": "",
+        "libs": [],
+        "x": 2420,
+        "y": 1680,
+        "wires": [
+            [
+                "596d131b045abbfc"
+            ],
+            [
+                "349e24fefabc7986"
+            ],
+            [
+                "f49e0599b012516f"
+            ],
+            [
+                "45994743ffae6b22"
+            ]
+        ]
+    },
+    {
+        "id": "177c19bd8307ec85",
+        "type": "mqtt in",
+        "z": "e667813c0cdedfd9",
+        "name": "",
+        "topic": "smartparking/light/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "a948f4e7bfdb785c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 2280,
+        "y": 1960,
+        "wires": [
+            [
+                "3a459a0da326bbf5"
+            ]
+        ]
+    },
+    {
+        "id": "3a459a0da326bbf5",
+        "type": "function",
+        "z": "e667813c0cdedfd9",
+        "name": "Xử lý ánh sáng",
+        "func": "// === Validate MQTT message ===\nconst data = msg.payload;\nconst isObj = data !== null && typeof data === \"object\"\n            && !Array.isArray(data);\nconst validLight = isObj && Number.isInteger(data.light_pct)\n                && data.light_pct >= 0\n                && data.light_pct <= 100;\nconst validUptime = isObj && Number.isInteger(data.uptime_ms)\n                && data.uptime_ms >= 0;\n\nif (!validLight || !validUptime) {\n    node.warn(\"INVALID smartparking/light/state message\");\n    return null;\n}\n\n\n// === Doc nguong thieu sang ===\nconst raw = env.get(\"LOW_LIGHT_THRESHOLD\");\nlet threshold = 30;\nif (raw !== undefined && String(raw).trim() !== \"\") {\n    const n = Number(raw);\n    if (Number.isFinite(n)) threshold = n;\n}\n\nconst isLowLight = data.light_pct < threshold;\n\n// === Cap nhat parking_state.light ===\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\nconst parking = global.get(\"parking_state\") ?? {}\nglobal.set(\"parking_state\", {\n    ...parking,\n    light: {\n        light_pct: data.light_pct,\n        is_low_light: isLowLight,\n        updated_at: now\n    }\n});\n\n\nreturn [\n    {payload: data.light_pct},\n    {payload: isLowLight ? \"Thiếu sáng\" : \"Đủ sáng\"}\n];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "const parking = global.get(\"parking_state\") ?? {};\nif (!parking.light) {\n    parking.light = {\n        light_pct: null,\n        is_low_light: null,\n        updated_at: null\n    };\n    global.set(\"parking_state\", parking);\n}\n\nif (parking.light.light_pct === null) {\n    node.send([\n        null,\n        {payload: \"Chưa có số đo\"}\n    ]);\n} else {\n    node.send([\n        {payload: parking.light.light_pct},\n        {payload: parking.light.is_low_light ? \"Thiếu sáng\" : \"Đủ sáng\"}\n    ]);\n}",
+        "finalize": "",
+        "libs": [],
+        "x": 2500,
+        "y": 1960,
+        "wires": [
+            [
+                "f3c07c27c22c9677"
+            ],
+            [
+                "d364013c269d444b"
+            ]
+        ]
     },
     {
         "id": "a0b3ae76f7e1b67b",
