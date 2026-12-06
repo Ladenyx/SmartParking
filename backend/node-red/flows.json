@@ -110,7 +110,8 @@
             "ui-notification",
             "ui-control",
             "ui-form",
-            "ui-text"
+            "ui-text",
+            "ui-template"
         ],
         "showPathInSidebar": false,
         "headerContent": "page",
@@ -1195,76 +1196,12 @@
         ]
     },
     {
-        "id": "71f463823fca8001",
-        "type": "ui-text",
-        "z": "8b5e2bd80427c35c",
-        "group": "748c8633d46935af",
-        "order": 1,
-        "width": "0",
-        "height": "0",
-        "name": "Câu trả lời",
-        "label": "Câu trả lời",
-        "format": "{{msg.payload}}",
-        "layout": "col-center",
-        "style": false,
-        "font": "",
-        "fontSize": 16,
-        "color": "#717171",
-        "wrapText": true,
-        "className": "",
-        "value": "payload",
-        "valueType": "msg",
-        "x": 1110,
-        "y": 420,
-        "wires": []
-    },
-    {
-        "id": "12a7b91623b7ca74",
-        "type": "ui-form",
-        "z": "8b5e2bd80427c35c",
-        "name": "Ô chat",
-        "group": "748c8633d46935af",
-        "label": "",
-        "order": 2,
-        "width": "0",
-        "height": "0",
-        "options": [
-            {
-                "label": "Câu hỏi",
-                "key": "question",
-                "type": "text",
-                "required": true,
-                "rows": null
-            }
-        ],
-        "formValue": {
-            "question": ""
-        },
-        "payload": "",
-        "submit": "Gửi",
-        "cancel": "",
-        "resetOnSubmit": true,
-        "topic": "topic",
-        "topicType": "msg",
-        "splitLayout": false,
-        "className": "",
-        "passthru": false,
-        "dropdownOptions": [],
-        "x": 170,
-        "y": 400,
-        "wires": [
-            [
-                "5b8ce8f4d2c2b3c1"
-            ]
-        ]
-    },
-    {
         "id": "5b8ce8f4d2c2b3c1",
         "type": "function",
         "z": "8b5e2bd80427c35c",
         "name": "Tạo yêu cầu Gemini",
-        "func": "const socket = msg._client?.socketId ?? \"shared\";\nmsg.gemini_request_key = \"gemini_request_\" + socket;\n\n// kiem tra xem da co yeu cau gemini chua\nif (flow.get(msg.gemini_request_key))\n    return null;\n\nflow.set(msg.gemini_request_key, msg._msgid);\n\nconst question = msg.payload?.question;\nif (typeof question !== \"string\" || question.trim() === \"\") {\n    msg.gemini_error = \"QUESTION_REQUIRED\";\n    return [null, msg];\n}\n\n\nconst apikey = env.get(\"GEMINI_API_KEY\")?.trim();\nconst model = env.get(\"GEMINI_MODEL\")?.trim();\nif (!apikey || !model) {\n    node.warn(\"Missing GEMINI_API_KEY or GEMINI_MODEL\");\n    msg.gemini_error = \"GEMINI_UNAVAILABLE\";\n    return [null, msg];\n}\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\nconst parking = global.get(\"parking_state\") ?? {};\nconst saved = global.get(\"daily_stats\", \"localfilesystem\");\n\nconst daily = saved?.date === today ? saved : {\n    date: today,\n    visit_count: 0,\n    active_session_start: saved?.active_session_start ?? null,\n    last_duration_min: null,\n    updated_at: now\n};\nif (daily !== saved) {\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\n// bản ghi thông tin hệ thống sẽ gửi cho gemini đọc\nconst snapshot = {\n    generated_at: now,\n    device: {\n        status: parking.device?.status ?? \"OFFLINE\"\n    },\n    slot: {\n        status: parking.slot?.status ?? \"UNKNOWN\",\n        distance_cm: parking.slot?.distance_cm ?? null\n    },\n    light: {\n        light_pct: parking.light?.light_pct ?? null,\n        is_low_light: parking.light?.is_low_light ?? null\n    },\n    gate: {\n        state: parking.gate?.state ?? null\n    },\n    led: {\n        color: parking.led?.color ?? null\n    },\n    daily_stats: {\n        date: daily.date,\n        visit_count: daily.visit_count ?? null,\n        active_session_start: daily.active_session_start ?? null,\n        last_duration_min: daily.last_duration_min ?? null\n    }\n};\n\n// Gui du lieu cho Gemini\nmsg.url = \"https://generativelanguage.googleapis.com/v1beta/models/\" +\n    encodeURIComponent(model) + \":generateContent\";\nmsg.requestTimeout = 15000;\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"x-goog-api-key\": apikey\n};\nmsg.payload = {\n    system_instruction: {\n        parts: [{\n            text: \"Bạn là trợ lý tra cứu SmartParking. Trả lời bằng tiếng Việt \" +\n                \"chỉ dựa trên dữ liệu JSON. Với giá trị null hoặc UNKNOWN, \" +\n                \"hãy nói chưa có dữ liệu. Với yêu cầu mở cổng hoặc đổi đèn, \" +\n                \"hãy hướng dẫn người dùng thao tác trên Dashboard.\"\n        }]\n    },\n    contents: [{\n        role: \"user\",\n        parts: [{\n            text: \"Dữ liệu bãi đỗ (JSON):\\n\" + JSON.stringify(snapshot) +\n                \"\\n\\n Câu hỏi: \" + question.trim()\n        }]\n    }]\n};\n\nreturn [msg, null, {\n    _client: msg._client,\n    enabled: false\n}];",
-        "outputs": 3,
+        "func": "const socket = msg._client?.socketId ?? \"shared\";\nmsg.gemini_request_key = \"gemini_request_\" + socket;\n\n// kiem tra xem da co yeu cau gemini chua\nif (flow.get(msg.gemini_request_key))\n    return null;\n\nflow.set(msg.gemini_request_key, msg._msgid);\n\nconst question = msg.payload?.question;\nif (typeof question !== \"string\" || question.trim() === \"\") {\n    msg.gemini_error = \"QUESTION_REQUIRED\";\n    return [null, msg];\n}\n\n\nconst apikey = env.get(\"GEMINI_API_KEY\")?.trim();\nconst model = env.get(\"GEMINI_MODEL\")?.trim();\nif (!apikey || !model) {\n    node.warn(\"Missing GEMINI_API_KEY or GEMINI_MODEL\");\n    msg.gemini_error = \"GEMINI_UNAVAILABLE\";\n    return [null, msg];\n}\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\nconst parking = global.get(\"parking_state\") ?? {};\nconst saved = global.get(\"daily_stats\", \"localfilesystem\");\n\nconst daily = saved?.date === today ? saved : {\n    date: today,\n    visit_count: 0,\n    active_session_start: saved?.active_session_start ?? null,\n    last_duration_min: null,\n    updated_at: now\n};\nif (daily !== saved) {\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\n// bản ghi thông tin hệ thống sẽ gửi cho gemini đọc\nconst snapshot = {\n    generated_at: now,\n    device: {\n        status: parking.device?.status ?? \"OFFLINE\"\n    },\n    slot: {\n        status: parking.slot?.status ?? \"UNKNOWN\",\n        distance_cm: parking.slot?.distance_cm ?? null\n    },\n    light: {\n        light_pct: parking.light?.light_pct ?? null,\n        is_low_light: parking.light?.is_low_light ?? null\n    },\n    gate: {\n        state: parking.gate?.state ?? null\n    },\n    led: {\n        color: parking.led?.color ?? null\n    },\n    daily_stats: {\n        date: daily.date,\n        visit_count: daily.visit_count ?? null,\n        active_session_start: daily.active_session_start ?? null,\n        last_duration_min: daily.last_duration_min ?? null\n    }\n};\n\n// Gui du lieu cho Gemini\nmsg.url = \"https://generativelanguage.googleapis.com/v1beta/models/\" +\n    encodeURIComponent(model) + \":generateContent\";\nmsg.requestTimeout = 15000;\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"x-goog-api-key\": apikey\n};\nmsg.payload = {\n    system_instruction: {\n        parts: [{\n            text: \"Bạn là trợ lý tra cứu SmartParking. Trả lời bằng tiếng Việt \" +\n                \"chỉ dựa trên dữ liệu JSON. Với giá trị null hoặc UNKNOWN, \" +\n                \"hãy nói chưa có dữ liệu. Với yêu cầu mở cổng hoặc đổi đèn, \" +\n                \"hãy hướng dẫn người dùng thao tác trên Dashboard.\"\n        }]\n    },\n    contents: [{\n        role: \"user\",\n        parts: [{\n            text: \"Dữ liệu bãi đỗ (JSON):\\n\" + JSON.stringify(snapshot) +\n                \"\\n\\n Câu hỏi: \" + question.trim()\n        }]\n    }]\n};\n\nreturn [msg, null];",
+        "outputs": 2,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
@@ -1278,10 +1215,6 @@
             ],
             [
                 "86e03a8ed69c7bb9"
-            ],
-            [
-                "c12b081831ddec9e",
-                "12a7b91623b7ca74"
             ]
         ]
     },
@@ -1314,8 +1247,8 @@
         "type": "function",
         "z": "8b5e2bd80427c35c",
         "name": "Chuẩn hoá Gemini",
-        "func": "// kiem tra co phai la yeu cau moi nhat khong\nconst requestKey = msg.gemini_request_key;\nif (!requestKey || flow.get(requestKey) !== msg._msgid)\n    return null;\nflow.set(requestKey, undefined);\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\n\nconst status = msg.statusCode;\nconst httpOk = Number.isInteger(status) &&\n    status >= 200 && status < 300;\n\n// Lấy câu trả lời\nconst parts = httpOk && !msg.gemini_error && !msg.error\n    ? msg.payload?.candidates?.[0]?.content?.parts\n    : null;\n\nconst answer = Array.isArray(parts)\n    ? parts.filter(part => !part?.thought && typeof part?.text === \"string\")\n        .map(part => part.text).join(\"\").trim()\n    : \"\";\n\nconst empty = msg.gemini_error === \"QUESTION_REQUIRED\";\nconst result = answer\n    ? { ok: true, answer, answered_at: now}\n    : {\n        ok: false,\n        error: empty ? \"QUESTION_REQUIRED\" : \"GEMINI_UNAVAILABLE\",\n        message: empty\n            ? \"Vui lòng nhập câu hỏi.\"\n            : \"Không thể kết nối dịch vụ chatbot lúc này, vui lòng thử lại sau.\",\n        answered_at: now\n    };\n\nreturn [\n    { _client: msg._client, payload: result },\n    { _client: msg._client, enabled: true }\n]",
-        "outputs": 2,
+        "func": "// kiem tra co phai la yeu cau moi nhat khong\nconst requestKey = msg.gemini_request_key;\nif (!requestKey || flow.get(requestKey) !== msg._msgid)\n    return null;\nflow.set(requestKey, undefined);\n\nconst now = new Date(Date.now() + 7 * 60 * 60 * 1000)\n    .toISOString().replace(\"Z\", \"+07:00\");\n\nconst status = msg.statusCode;\nconst httpOk = Number.isInteger(status) &&\n    status >= 200 && status < 300;\n\n// Lấy câu trả lời\nconst parts = httpOk && !msg.gemini_error && !msg.error\n    ? msg.payload?.candidates?.[0]?.content?.parts\n    : null;\n\nconst answer = Array.isArray(parts)\n    ? parts.filter(part => !part?.thought && typeof part?.text === \"string\")\n        .map(part => part.text).join(\"\").trim()\n    : \"\";\n\nconst empty = msg.gemini_error === \"QUESTION_REQUIRED\";\nconst result = answer\n    ? { ok: true, answer, answered_at: now}\n    : {\n        ok: false,\n        error: empty ? \"QUESTION_REQUIRED\" : \"GEMINI_UNAVAILABLE\",\n        message: empty\n            ? \"Vui lòng nhập câu hỏi.\"\n            : \"Không thể kết nối dịch vụ chatbot lúc này, vui lòng thử lại sau.\",\n        answered_at: now\n    };\n\nreturn {\n    _client: msg._client,\n    turn_id: msg.turn_id,\n    payload: result\n};",
+        "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
@@ -1325,69 +1258,34 @@
         "y": 400,
         "wires": [
             [
-                "7015e88089a8b6a1"
-            ],
-            [
-                "12a7b91623b7ca74"
+                "9c22090c8c023f4a"
             ]
         ]
     },
     {
-        "id": "7015e88089a8b6a1",
-        "type": "change",
+        "id": "9c22090c8c023f4a",
+        "type": "ui-template",
         "z": "8b5e2bd80427c35c",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "\t(\t    $text := payload.ok ? payload.answer : payload.message;\t    $lines := payload.ok and $not($contains($text, /\\r?\\n/))\t        ? $replace($text, /[ \\t]+[-*][ \\t]+/, \"\\n- \")\t        : $text;\t    $bullets := $replace($lines, /^[ \\t]*\\*[ \\t]+/m, \"- \");\t    $clean := $replace($bullets, /\\*\\*([^\\r\\n]+?)\\*\\*/, \"$1\");\t    $safe := $replace($replace($replace($clean, \"&\", \"&amp;\"), \"<\", \"&lt;\"), \">\", \"&gt;\");\t    $replace($safe, /\\r?\\n/, \"<br>\")\t)",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 920,
-        "y": 380,
+        "group": "748c8633d46935af",
+        "page": "",
+        "ui": "",
+        "name": "Chat",
+        "order": 0,
+        "width": 0,
+        "height": 0,
+        "head": "",
+        "format": "<template>\n  <div class=\"parking-chat\">\n    <div ref=\"transcript\" class=\"parking-chat__history\" role=\"log\"\n         aria-label=\"Hội thoại với trợ lý\">\n      <div v-for=\"(entry, index) in history\" :key=\"index\"\n           :class=\"['parking-chat__bubble', 'parking-chat__bubble--' + entry.role]\">\n        <div v-if=\"entry.role === 'bot'\" class=\"parking-chat__reply\"\n             v-html=\"formatBotText(entry.text)\"></div>\n        <span v-else>{{ entry.text }}</span>\n      </div>\n\n      <div v-if=\"pendingTurnId\" class=\"parking-chat__bubble\">\n        Đang chờ AI phản hồi…\n      </div>\n    </div>\n\n    <div class=\"parking-chat__form\">\n      <v-text-field v-model=\"draft\" label=\"Nhập câu hỏi\"\n                    hide-details density=\"compact\"\n                    @keydown.enter.prevent=\"sendQuestion\"></v-text-field>\n\n      <v-btn type=\"button\" color=\"primary\"\n             :disabled=\"!!pendingTurnId || !draft.trim()\"\n             @click=\"sendQuestion\">\n        Gửi\n      </v-btn>\n    </div>\n  </div>\n</template>\n\n<script>\nexport default {\n  data() {\n    return { history: [], draft: '', pendingTurnId: null };\n  },\n  methods: {\n    formatBotText(text) {\n      const escaped = text\n        .replace(/&/g, '&amp;')\n        .replace(/</g, '&lt;')\n        .replace(/>/g, '&gt;');\n\n      const bold = escaped.replace(/\\*\\*([^*\\r\\n]+)\\*\\*/g, '<strong>$1</strong>');\n      return bold.replace(/(?:^[ \\t]*\\*[ \\t]+[^\\r\\n]+(?:\\r?\\n|$))+/gm, list => {\n        const items = list.trimEnd().split(/\\r?\\n/).map(line => {\n          const item = line.replace(/^[ \\t]*\\*[ \\t]+/, '');\n          return '<li>' + item + '</li>';\n        });\n        return '<ul>' + items.join('') + '</ul>';\n      });\n    },\n    addMessage(role, text) {\n      this.history.push({ role, text });\n      this.$nextTick(() => {\n        const transcript = this.$refs.transcript;\n        if (transcript) transcript.scrollTop = transcript.scrollHeight;\n      });\n    },\n    sendQuestion() {\n      const question = this.draft.trim();\n      if (!question || this.pendingTurnId) return;\n\n      const turnId = crypto.getRandomValues(new Uint32Array(4)).join('-');\n      this.pendingTurnId = turnId;\n      this.addMessage('user', question);\n      this.draft = '';\n      this.send({ turn_id: turnId, payload: { question } });\n    }\n  },\n  watch: {\n    msg(reply) {\n      if (!this.pendingTurnId || reply?.turn_id !== this.pendingTurnId) return;\n\n      const result = reply.payload;\n      const text = result?.ok ? result.answer : result?.message;\n      this.addMessage('bot', text || 'Không thể lấy phản hồi từ AI.');\n      this.pendingTurnId = null;\n    }\n  }\n};\n</script>\n\n<style>\n.parking-chat__history {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  height: 320px;\n  overflow-y: auto;\n  padding: 8px;\n}\n\n.parking-chat__bubble {\n  align-self: flex-start;\n  max-width: 85%;\n  padding: 8px 12px;\n  border-radius: 16px;\n  background: rgba(var(--v-theme-on-surface), 0.08);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n.parking-chat__bubble--user {\n  align-self: flex-end;\n  background: #0866ff;\n  color: #fff;\n}\n\n.parking-chat__reply ul {\n  margin: 0;\n  padding-inline-start: 1.25em;\n  list-style: disc;\n}\n\n.parking-chat__form {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n  margin-top: 8px;\n}\n</style>",
+        "noerr": 0,
+        "storeOutMessages": true,
+        "passthru": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 170,
+        "y": 400,
         "wires": [
             [
-                "71f463823fca8001"
-            ]
-        ]
-    },
-    {
-        "id": "c12b081831ddec9e",
-        "type": "change",
-        "z": "8b5e2bd80427c35c",
-        "name": "Hiện trạng thái chờ",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "Đang chờ AI phản hồi...",
-                "tot": "str"
-            },
-            {
-                "t": "delete",
-                "p": "enabled",
-                "pt": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 460,
-        "wires": [
-            [
-                "71f463823fca8001"
+                "5b8ce8f4d2c2b3c1"
             ]
         ]
     }
