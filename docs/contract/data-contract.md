@@ -1,19 +1,13 @@
 # Data contract SmartParking
 
-Hợp đồng dữ liệu của SmartParking quy định cấu trúc bản tin MQTT, schema trạng thái và lưu trữ trên Node-RED cùng định dạng gọi dịch vụ ngoài, bám theo [tech-stack.md](../architecture/tech-stack.md) và [PROPOSAL.md](../references/PROPOSAL.md).
-
-Hai luồng chạy cục bộ trên ESP32 nằm ngoài phạm vi hợp đồng này gồm cảnh báo vật cản bằng cảm biến hồng ngoại IR và còi (ID 3) cùng trang Captive Portal cấu hình Wi-Fi của `WiFiManager` (ID 8).
-
 ## Quy ước chung
 
-- **Định dạng bản tin:** JSON mã hóa UTF-8. Tên trường dùng `snake_case`, giá trị enum dùng tiếng Anh viết HOA để khớp giao diện mẫu trong [PROPOSAL.pdf](../references/PROPOSAL.pdf).
-- **Mốc thời gian:** ESP32 không đồng bộ NTP. Bản tin từ ESP32 gửi kèm `uptime_ms` (số nguyên không âm lấy từ `millis()`), còn Node-RED tự gắn mốc thời gian chuẩn ISO-8601 theo giờ Việt Nam (`UTC+7`, ví dụ `2026-11-24T08:15:30+07:00`) khi tiếp nhận hoặc ghi nhận sự kiện.
+- **Định dạng bản tin:** JSON mã hóa UTF-8. Tên trường dùng `snake_case`, giá trị enum dùng tiếng Anh viết HOA.
+- **Mốc thời gian:** ESP32 không đồng bộ NTP. Bản tin từ ESP32 gửi kèm `uptime_ms` (số nguyên không âm lấy từ `millis()`), còn Node-RED tự gắn mốc thời gian chuẩn ISO-8601 theo giờ Việt Nam (`UTC+7`).
 - **Ràng buộc `PubSubClient` trên ESP32:** thư viện `PubSubClient` chỉ hỗ trợ gửi (publish) ở QoS 0, hỗ trợ nhận (subscribe) và Last Will (LWT) ở QoS 1. Bộ đệm mặc định của thư viện là 256 byte nên firmware cần gọi `setBufferSize(512)` trước khi kết nối để tránh cắt gói JSON.
 - **Tách bí mật và tham số hiệu chỉnh:** địa chỉ broker, thông tin đăng nhập, khóa API và ngưỡng phần cứng không nằm trong payload mà khai báo ở cấu hình riêng (xem mục cuối).
 
 ## Giao thức MQTT giữa ESP32 và Node-RED
-
-Tất cả topic dùng chung tiền tố `smartparking/` và tách riêng theo từng chức năng để hai thành viên dễ phát triển, kiểm thử và tích hợp độc lập.
 
 | Topic | Chiều truyền | Chức năng | QoS | Retain | Kích hoạt |
 | --- | --- | --- | --- | --- | --- |

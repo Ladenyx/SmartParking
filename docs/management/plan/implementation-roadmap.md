@@ -1,34 +1,15 @@
 # Lộ trình triển khai SmartParking
 
-Lộ trình chia quá trình thực hiện SmartParking thành 5 giai đoạn trong khung 4 tuần theo [PROPOSAL.md](../../references/PROPOSAL.md), bám sát quy định tích hợp chung và sản phẩm thật tại [TCTA_QUY ĐỊNH ĐỒ ÁN CUỐI KỲ.pdf](../../references/TCTA_QUY%20ĐỊNH%20ĐỒ%20ÁN%20CUỐI%20KỲ.pdf). Toàn bộ đầu việc tuân theo công nghệ tại [tech-stack.md](../../architecture/tech-stack.md), sơ đồ chân tại [hardware-pinout.md](../../architecture/hardware-pinout.md) và hợp đồng dữ liệu tại [data-contract.md](../../contract/data-contract.md).
-
-Phân công chức năng theo đề xuất:
-- **Nguyễn Thế Quân:** ID 1 (giám sát ô đỗ xe), ID 3 (cảnh báo vật cản IR và còi), ID 4 (giám sát ánh sáng), ID 8 (cấu hình Wi-Fi).
-- **Nguyễn Minh Phát:** ID 2 (điều khiển thanh chắn), ID 5 (điều khiển đèn chỉ dẫn), ID 6 (thông báo mất kết nối), ID 7 (chatbot tra cứu).
-
-## Tổng quan các giai đoạn
-
-Giai đoạn 1 và Chặng 2a chạy song song để rút ngắn thời gian vì cả hai thành viên đã chốt chung hợp đồng dữ liệu và sơ đồ chân GPIO.
-
-| Giai đoạn | Khung thời gian | Phụ trách chính | Đầu ra chính |
-| --- | --- | --- | --- |
-| GĐ 1: Hạ tầng MQTT, Node-RED và mock dữ liệu | Tuần 1-2 (song song Chặng 2a) | Phát chủ trì, Quân làm luồng ID 1 và ID 4 trên Node-RED | EMQX Cloud Serverless, flow Node-RED, Dashboard 2.0, `ntfy` và Gemini chạy đúng với dữ liệu giả lập. |
-| GĐ 2a: Nguồn, ESP32 trần và test linh kiện rời | Tuần 1-2 (song song GĐ 1) | Quân chủ trì, Phát test Servo và LED | Adapter 5 V và cầu chia áp đạt chuẩn, ESP32 nối TLS EMQX thành công, chốt thông số từng module. |
-| GĐ 2b: Ghép mạch breadboard và tích hợp firmware | Tuần 2-3 | Cả hai thành viên | Một dự án PlatformIO chung ghép đủ 7 chân GPIO và 8 chức năng trên breadboard MB-102. |
-| GĐ 3: Tích hợp đầu cuối và chạy độc lập bằng Adapter 5 V | Tuần 3 | Cả hai thành viên | Hệ thống chạy không cần cáp USB, vượt qua đủ 8 chức năng và 4 kịch bản sự cố. |
-| GĐ 4: Đóng gói hộp 3D và hiệu chỉnh trên mô hình thật | Tuần 3-4 | Cả hai thành viên | Mạch lắp gọn trong hộp đúng thiết kế 3D, hiệu chỉnh lại ngưỡng HC-SR04, LDR và góc Servo. |
-| GĐ 5: Chạy bền, hoàn thiện báo cáo và chuẩn bị vấn đáp | Tuần 4 | Cả hai thành viên | Bản chạy ổn định 30-60 phút, mã nguồn sạch bí mật, báo cáo nộp Moodle và kịch bản vấn đáp. |
-
 ## Giai đoạn 1: Hạ tầng MQTT, Node-RED và kiểm thử bằng dữ liệu giả lập
 
 Chạy song song với Chặng 2a. Toàn bộ dữ liệu giả lập gửi qua đúng broker EMQX Cloud Serverless để kiểm chứng cả cơ chế `retained` và `LWT` thay vì chỉ bơm dữ liệu nội bộ trong Node-RED.
 
 ### Đầu việc
 - **Hạ tầng chung (Phát):** tạo deployment EMQX Cloud Serverless (TLS cổng `8883`), tạo tài khoản truy cập cho ESP32 và Node-RED, chia sẻ chứng chỉ CA và thông tin kết nối qua kênh nội bộ (không đưa vào mã nguồn).
-- **Khung dự án Node-RED (Phát):** bật context store `localfilesystem` cho `daily_stats`, khai báo biến môi trường cho `EMQX`, `ntfy` và `Gemini API`, dựng khung giao diện Dashboard 2.0 theo wireframe trong [PROPOSAL.pdf](../../references/PROPOSAL.pdf).
+- **Khung dự án Node-RED (Phát):** bật context store `localfilesystem` cho `daily_stats`, khai báo biến môi trường cho `EMQX`, `ntfy` và `Gemini API`, dựng khung giao diện Dashboard 2.0 theo wireframe.
 - **Luồng nhận telemetry và thống kê (Quân):** cài đặt luồng đọc `smartparking/slot/state` (ID 1) cập nhật `parking_state` và `daily_stats` (đếm lượt khi `EMPTY` sang `OCCUPIED`, tính thời gian đỗ khi `OCCUPIED` sang `EMPTY`, bỏ qua nhiễu `UNKNOWN`, reset lúc `00:00` `UTC+7`) cùng luồng đọc `smartparking/light/state` (ID 4) xét ngưỡng thiếu sáng `< 30%`.
 - **Luồng điều khiển, cảnh báo và chatbot (Phát):** cài đặt nút điều khiển kèm sinh `cmd_id` và nhận Ack cho thanh chắn (ID 2) cùng đèn chỉ dẫn (ID 5); xử lý `smartparking/device/status` và gửi `POST` JSON tới `ntfy` (ID 6) chỉ khi chuyển `ONLINE` sang `OFFLINE`; dựng luồng gọi Google Gemini API từng lượt kèm `snapshot` mới nhất (ID 7).
-- **Kiểm thử giả lập (cả hai):** dùng MQTT client (ví dụ MQTTX) kết nối EMQX Cloud để gửi bản tin giả cho toàn bộ 7 topic theo [data-contract.md](../../contract/data-contract.md).
+- **Kiểm thử giả lập (cả hai):** dùng MQTT client (ví dụ MQTTX) kết nối EMQX Cloud để gửi bản tin giả cho toàn bộ 7 topic.
 
 ### Tiêu chí nghiệm thu
 - Dashboard 2.0 hiển thị đúng trạng thái ô đỗ, khoảng cách, mức sáng, cảnh báo thiếu sáng, trạng thái thanh chắn, màu đèn và thẻ trạng thái kết nối ESP32.
@@ -93,11 +74,3 @@ Giai đoạn này đáp ứng trực tiếp tiêu chí xét cộng tối đa 1 �
 - **Báo cáo cuối kỳ:** hoàn thiện nội dung, ảnh chụp sản phẩm thật và đại diện nhóm trưởng nộp đúng thời hạn lên Moodle.
 - **Chuẩn bị vấn đáp:** diễn tập trình diễn đủ 8 chức năng (kể cả kịch bản đổi Wi-Fi bằng hotspot và ngắt mạng cho còi kêu) và thống nhất phần giải thích luồng dữ liệu, mạch điện, cấu trúc mã của từng thành viên (Quân: ID 1, 3, 4, 8; Phát: ID 2, 5, 6, 7).
 
-## Rủi ro chính và cách phòng tránh
-
-| Rủi ro | Ảnh hưởng | Cách xử lý sớm |
-| --- | --- | --- |
-| Lỗi xác thực chứng chỉ TLS hoặc tràn bộ đệm 256 byte của `PubSubClient` | ESP32 không kết nối hoặc không gửi được JSON tới EMQX Cloud | Kiểm tra ngay ở Chặng 2a trên ESP32 trần với CA cert đúng của EMQX Serverless và gọi `setBufferSize(512)`. |
-| Sụt áp làm ESP32 tự khởi động lại khi Servo SG90 quay | Rớt kết nối MQTT và treo thao tác điều khiển cổng | Cấp Servo từ thanh `+5 V` của Adapter 5 V, 2 A ngay từ lúc test ở Chặng 2a, nối chung `GND` và kiểm tra 10 chu kỳ liên tiếp ở GĐ 3. |
-| Thông số cảm biến và góc Servo lệch sau khi lắp vào hộp 3D | Đếm sai lượt xe, báo sai thiếu sáng hoặc kẹt thanh chắn | Tách toàn bộ ngưỡng và góc thành hằng số cấu hình, dành riêng bước hiệu chỉnh sau khi lắp hộp ở GĐ 4. |
-| Hết hạn mức hoặc mạng phòng chấm chập chờn khi demo Gemini API và EMQX | Chatbot báo lỗi hoặc mất kết nối trong buổi chấm | Chuẩn bị sẵn hotspot 4G điện thoại dự phòng (đồng thời demo được ID 8 `WiFiManager`), hiển thị thông báo lỗi gọn trên Dashboard khi Gemini API không phản hồi. |
