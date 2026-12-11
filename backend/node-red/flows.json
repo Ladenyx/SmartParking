@@ -18,7 +18,7 @@
     {
         "id": "e667813c0cdedfd9",
         "type": "tab",
-        "label": "Giám sát và thống kê",
+        "label": "Giám sát",
         "disabled": false,
         "info": "",
         "env": []
@@ -490,54 +490,6 @@
         "wires": []
     },
     {
-        "id": "f49e0599b012516f",
-        "type": "ui-text",
-        "z": "e667813c0cdedfd9",
-        "group": "2c8906019a4f8220",
-        "order": 3,
-        "width": "3",
-        "height": "1",
-        "name": "Lượt xe hôm nay",
-        "label": "Lượt xe hôm nay",
-        "format": "{{msg.payload}}",
-        "layout": "row-center",
-        "style": false,
-        "font": "",
-        "fontSize": 16,
-        "color": "#717171",
-        "wrapText": false,
-        "className": "",
-        "value": "payload",
-        "valueType": "msg",
-        "x": 2690,
-        "y": 1740,
-        "wires": []
-    },
-    {
-        "id": "45994743ffae6b22",
-        "type": "ui-text",
-        "z": "e667813c0cdedfd9",
-        "group": "2c8906019a4f8220",
-        "order": 4,
-        "width": "3",
-        "height": "1",
-        "name": "Thời gian đỗ gần nhất (phút)",
-        "label": "Thời gian đỗ gần nhất (phút)",
-        "format": "{{msg.payload}}",
-        "layout": "col-center",
-        "style": false,
-        "font": "",
-        "fontSize": 16,
-        "color": "#717171",
-        "wrapText": false,
-        "className": "",
-        "value": "payload",
-        "valueType": "msg",
-        "x": 2720,
-        "y": 1800,
-        "wires": []
-    },
-    {
         "id": "f3c07c27c22c9677",
         "type": "ui-gauge",
         "z": "e667813c0cdedfd9",
@@ -637,44 +589,15 @@
         ]
     },
     {
-        "id": "4e97a9e5bd31968c",
-        "type": "inject",
-        "z": "e667813c0cdedfd9",
-        "name": "Reset 00:00",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "00 00 * * *",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "daily_reset",
-        "payload": "",
-        "payloadType": "date",
-        "x": 2180,
-        "y": 1740,
-        "wires": [
-            [
-                "769119e064082b9f"
-            ]
-        ]
-    },
-    {
         "id": "769119e064082b9f",
         "type": "function",
         "z": "e667813c0cdedfd9",
-        "name": "Xử lý ô đỗ và thống kê",
-        "func": "// === Lay gio VN va doc du lieu hien tai ===\n\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\n\nconst parking = global.get(\"parking_state\") ?? {};\nconst slot = parking.slot ?? {\n    status: \"UNKNOWN\",\n    distance_cm: null,\n    updated_at: null\n};\n\nlet daily = global.get(\"daily_stats\", \"localfilesystem\");\nlet dailyChanged = false;\nif (!daily || daily.date !== today) {\n    daily = {\n        date: today,\n        visit_count: 0,\n        active_session_start: daily?.active_session_start ?? null,\n        last_duration_min: null,\n        updated_at: now\n    };\n    dailyChanged = true;\n}\n\n\n// === Reset ===\n\nif (msg.topic === \"daily_reset\") {\n    if (dailyChanged) {\n        global.set(\"daily_stats\", daily, \"localfilesystem\");\n    }\n    return [\n        {payload: slot.status},\n        {payload: slot.distance_cm ?? \"Chưa có dữ liệu\"},\n        {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n        {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n    ];\n}\n\n\n// === Validate MQTT message ===\n\nconst data = msg.payload;\nconst isObj = data !== null && typeof data === \"object\"\n                            && !Array.isArray(data);\nconst validStatus = isObj && [\"EMPTY\", \"OCCUPIED\", \"UNKNOWN\"].includes(data.status);\nconst validUptime = isObj && Number.isInteger(data.uptime_ms) && data.uptime_ms >= 0;\n\nlet validDistance = false;\nif (isObj) {\n    if (data.status === \"UNKNOWN\") {\n        validDistance = data.distance_cm === null;\n    } else {\n        validDistance = data.distance_cm === null\n                    || (typeof data.distance_cm === \"number\"\n                        && Number.isFinite(data.distance_cm)\n                        && data.distance_cm >= 0);\n    }\n}\n\nif (!validStatus || !validUptime || !validDistance) {\n    node.warn(\"INVALID smart/slot/state message\");\n    return null;\n}\n\n\n// === Cap nhat parking_state va daily_stats ===\n\nconst prevStatus = slot.status;\n\nglobal.set(\"parking_state\", {\n    ...parking,\n    slot: {\n        status: data.status,\n        distance_cm: data.distance_cm,\n        updated_at: now\n    }\n});\n\nif (prevStatus === \"EMPTY\" && data.status === \"OCCUPIED\") {\n    // Xe vao -> tang luot va tinh gio\n    daily.visit_count += 1;\n    daily.active_session_start = now;\n    dailyChanged = true;\n} else if (data.status === \"EMPTY\" && daily.active_session_start !== null) {\n    // Xe ra\n    const diffMs = Date.parse(now) - Date.parse(daily.active_session_start);\n    daily.last_duration_min = Math.max(0, Math.round(diffMs / 60000));\n    daily.active_session_start = null;\n    dailyChanged = true;\n} else if (prevStatus === \"UNKNOWN\" && data.status === \"OCCUPIED\"\n                    && daily.active_session_start === null) {\n    // Khoi dong luc xe dang dau san \n    // Tuc xe da dau truoc thoi diem reset va sau day van con dau\n    //  -> khong cong luot dau cua ngay hom qua tinh vao ngay hom nay\n    daily.active_session_start = now;\n    dailyChanged = true;\n}\n\nif (dailyChanged) {\n    daily.updated_at = now;\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\nreturn [\n    {payload: data.status},\n    {payload: data.distance_cm ?? \"Chưa có dữ liệu\"},\n    {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n    {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n];\n\n",
-        "outputs": 4,
+        "name": "Xử lý ô đỗ",
+        "func": "// === Validate MQTT message ===\nconst data = msg.payload;\nconst isObj = data !== null && typeof data === \"object\"\n            && !Array.isArray(data);\nconst validStatus = isObj && [\"EMPTY\", \"OCCUPIED\", \"UNKNOWN\"].includes(data.status);\nconst validUptime = isObj && Number.isInteger(data.uptime_ms) && data.uptime_ms >= 0;\n\nlet validDistance = false;\nif (isObj) {\n    if (data.status === \"UNKNOWN\") {\n        validDistance = data.distance_cm === null;\n    } else {\n        validDistance = data.distance_cm === null\n                    || (typeof data.distance_cm === \"number\"\n                        && Number.isFinite(data.distance_cm)\n                        && data.distance_cm >= 0);\n    }\n}\n\nif (!validStatus || !validUptime || !validDistance) {\n    node.warn(\"INVALID smartparking/slot/state message\");\n    return null;\n}\n\n// === Cap nhat parking_state.slot ===\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\n\nconst parking = global.get(\"parking_state\") ?? {};\nglobal.set(\"parking_state\", {\n    ...parking,\n    slot: {\n        status: data.status,\n        distance_cm: data.distance_cm,\n        updated_at: now\n    }\n});\n\nreturn [\n    { payload: data.status },\n    { payload: data.distance_cm ?? \"Chưa có dữ liệu\" }\n];",
+        "outputs": 2,
         "timeout": 0,
         "noerr": 0,
-        "initialize": "// Code added here will be run once\n// whenever the node is started.\nconst now = new Date(Date.now() + 7 * 3600000)\n    .toISOString()\n    .replace(\"Z\", \"+07:00\");\nconst today = now.slice(0, 10);\n\n\nconst parking = global.get(\"parking_state\") ?? {};\nif (!parking.slot) {\n    parking.slot = {\n        status: \"UNKNOWN\",\n        distance_cm: null,\n        updated_at: null\n    };\n    global.set(\"parking_state\", parking);\n}\n\n\nlet daily = global.get(\"daily_stats\", \"localfilesystem\");\nif (!daily || daily.date !== today) {\n    daily = {\n        date: today,\n        visit_count: 0,\n        active_session_start: daily?.active_session_start ?? null,\n        last_duration_min: null,\n        updated_at: now\n    };\n    global.set(\"daily_stats\", daily, \"localfilesystem\");\n}\n\n\nnode.send([\n    {payload: parking.slot.status},\n    {payload: parking.slot.distance_cm ?? \"Chưa có dữ liệu\"},\n    {payload: daily.visit_count ?? \"Chưa có dữ liệu\"},\n    {payload: daily.last_duration_min ?? \"Chưa có dữ liệu\"}\n]);",
+        "initialize": "const parking = global.get(\"parking_state\") ?? {};\nif (!parking.slot) {\n    parking.slot = {\n        status: \"UNKNOWN\",\n        distance_cm: null,\n        updated_at: null\n    };\n    global.set(\"parking_state\", parking);\n}\n\nnode.send([\n    { payload: parking.slot.status },\n    { payload: parking.slot.distance_cm ?? \"Chưa có dữ liệu\" }\n]);",
         "finalize": "",
         "libs": [],
         "x": 2420,
@@ -685,12 +608,6 @@
             ],
             [
                 "349e24fefabc7986"
-            ],
-            [
-                "f49e0599b012516f"
-            ],
-            [
-                "45994743ffae6b22"
             ]
         ]
     },
