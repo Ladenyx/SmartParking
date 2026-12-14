@@ -6,6 +6,7 @@
 #include "secrets.h"
 #include "topics.h"
 #include "wifi_portal.h"
+#include "config.h"
 
 namespace MqttLink {
 namespace {
@@ -70,12 +71,12 @@ void init(MessageHandler onMessage, ConnectedHandler onConnected) {
 
     // Cau hinh TLS
     tlsClient.setCACert(Secrets::EMQX_ROOT_CA);
-    tlsClient.setHandshakeTimeout(5);
+    tlsClient.setHandshakeTimeout(Config::MQTT_SOCKET_TIMEOUT_S);
 
-    mqtt.setBufferSize(512); // truoc khi connect() de tranh cat goi JSON > 256 byte
+    mqtt.setBufferSize(Config::MQTT_BUFFER_SIZE); // truoc khi connect() de tranh cat goi JSON > 256 byte
     mqtt.setServer(Secrets::MQTT_HOST, Secrets::MQTT_PORT);
-    mqtt.setKeepAlive(15);
-    mqtt.setSocketTimeout(5);
+    mqtt.setKeepAlive(Config::MQTT_KEEPALIVE_S);
+    mqtt.setSocketTimeout(Config::MQTT_SOCKET_TIMEOUT_S);
     mqtt.setCallback(rawMqttCallback);
 }
 
@@ -86,7 +87,7 @@ bool isConnected() {
 void loop() {
     if (!mqtt.connected()) {
         unsigned long now = millis();
-        if (!attemptedOnce || (now - lastRetryMs >= 5000)) {
+        if (!attemptedOnce || (now - lastRetryMs >= Config::MQTT_RETRY_INTERVAL_MS)) {
             attemptedOnce = true;
             tryConnect();
             lastRetryMs = millis();
