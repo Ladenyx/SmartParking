@@ -7,6 +7,7 @@
 #include "net/wifi_portal.h"
 #include "net/mqtt_link.h"
 #include "app/telemetry.h"
+#include "config.h"
 
 void setup() {
   Serial.begin(115200);
@@ -17,7 +18,7 @@ void setup() {
   Barrier::init();
   StatusLed::init();
 
-  WifiPortal::connectOrStartPortal();
+  WifiPortal::connectOrStartPortal(Config::WIFI_AP_NAME);
   MqttLink::init(Telemetry::handleCommand, Telemetry::onMqttConnected);
 }
 

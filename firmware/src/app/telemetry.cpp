@@ -46,6 +46,8 @@ void publishAck(const char* topic, const char* field, const char* value,
     }
 }
 
+/// @brief Cập nhật trạng thái của slot đỗ xe và gửi dữ liệu qua MQTT nếu cần thiết
+/// @param now Thời gian hiện tại tính bằng millis()
 void updateSlot(unsigned long now) {
     if (slotFirstSent && (now - lastSlotReadMs < READ_INTERVAL_MS)) {
         return;
@@ -87,6 +89,8 @@ void updateSlot(unsigned long now) {
     }
 }
 
+/// @brief Cập nhật trạng thái của cảm biến ánh sáng và gửi dữ liệu qua MQTT nếu cần thiết
+/// @param now Thời gian hiện tại tính bằng millis()
 void updateLight(unsigned long now) {
     if (lightFirstSent && (now - lastLightReadMs) < READ_INTERVAL_MS) {
         return;
@@ -121,7 +125,6 @@ void reset() {
     lastSentLightPercent = -1;
 }
 
-// Hàm đồng bộ trạng thái ESP32 với Node-RED khi kết nối MQTT thành công
 void onMqttConnected() {
     reset();
     publishAck(Topics::GATE_STATE, "state", Barrier::currentState(),
@@ -167,4 +170,4 @@ void handleCommand(const char* topic, const uint8_t* payload, unsigned int lengt
         publishAck(Topics::LED_STATE, "color", value, cmdId, ok, error);
     }
 }
-} //
+} // namespace Telemetry
