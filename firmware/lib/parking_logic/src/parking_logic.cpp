@@ -4,6 +4,9 @@
 #include <cstdlib>
 
 namespace ParkingLogic {
+/// @brief Chuyển trạng thái của slot đỗ xe sang chuỗi ký tự
+/// @param status Trạng thái của slot đỗ xe
+/// @return Chuỗi ký tự tương ứng với trạng thái của slot đỗ xe
 const char* slotStatusToString(SlotStatus status) {
     switch (status)
     {
@@ -16,6 +19,12 @@ const char* slotStatusToString(SlotStatus status) {
     }
 }
 
+/// @brief Phân loại trạng thái của slot đỗ xe dựa trên khoảng cách đo được và các ngưỡng đã định nghĩa
+/// @param valid Cho biết khoảng cách đo được có hợp lệ hay không
+/// @param distanceCm Khoảng cách đo được từ cảm biến siêu âm (cm)
+/// @param previousStatus Trạng thái trước đó của slot đỗ xe
+/// @param thresholds Ngưỡng khoảng cách để xác định trạng thái của slot đỗ xe
+/// @return Trạng thái mới của slot đỗ xe
 SlotStatus classifySlotStatus(bool valid
                             , float distanceCm
                             , SlotStatus previousStatus
@@ -39,6 +48,11 @@ float roundDistanceOneDecimal(float distanceCm) {
     return roundf(distanceCm * 10.0f) / 10.0f;
 }
 
+/// @brief Chuyển đổi giá trị ADC sang phần trăm ánh sáng
+/// @param adcRaw Giá trị ADC từ cảm biến ánh sáng
+/// @param adcDark Giá trị ADC khi không có ánh sáng
+/// @param adcBright Giá trị ADC khi có ánh sáng mạnh
+/// @return Phần trăm ánh sáng
 uint8_t adcToLightPercent(int adcRaw, int adcDark, int adcBright) {
     if (adcDark == adcBright) return 0;
     long percent = (static_cast<long>(adcRaw - adcDark) * 100L / static_cast<long>(adcBright - adcDark));
@@ -48,6 +62,11 @@ uint8_t adcToLightPercent(int adcRaw, int adcDark, int adcBright) {
     return static_cast<uint8_t>(percent);
 }
 
+/// @brief Kiểm tra xem có nên gửi dữ liệu ánh sáng qua MQTT hay không dựa trên sự thay đổi phần trăm ánh sáng
+/// @param currentPercent Phần trăm ánh sáng hiện tại
+/// @param lastPublishedPercent Phần trăm ánh sáng đã được gửi lần cuối
+/// @param thresholdsPercent Ngưỡng thay đổi để gửi dữ liệu
+/// @return true nếu nên gửi, false nếu không
 bool shouldPublishLightChange(int currentPercent, int lastPublishedPercent, int thresholdsPercent) {
     if (lastPublishedPercent < 0
         || abs(currentPercent - lastPublishedPercent) >= thresholdsPercent
