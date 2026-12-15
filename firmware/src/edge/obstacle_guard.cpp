@@ -17,33 +17,26 @@ void taskLoop(void* param) {
     (void)param;
     constexpr uint8_t CONFIRM_SAMPLES = 3;
 
-    bool buzzerActive = false;
-    bool pendingState = false;
+    bool confirmedObstacle = false;
     uint8_t confirmCount = 0;
 
     while (true) {
-        bool obstacleDetected = digitalRead(Pins::OBSTACLE_IR) == Config::IR_OBSTACLE_LEVEL;
+        const bool obstacleDetected = digitalRead(Pins::OBSTACLE_IR)
+                                    == Config::IR_OBSTACLE_LEVEL;
         
-        if (obstacleDetected != buzzerActive) {
+        if (obstacleDetected != confirmedObstacle) {
             // New status that needs to be checked
-
-            if (obstacleDetected == pendingState) {
-                confirmCount++;
-            } else {
-                confirmCount = 1;
-                pendingState = obstacleDetected;
-            }
-
+            confirmCount++;
             if (confirmCount >= CONFIRM_SAMPLES) {
-                buzzerActive = pendingState;
+                confirmedObstacle = obstacleDetected;
                 confirmCount = 0;
 
                 digitalWrite(
                     Pins::BUZZER,
-                    buzzerActive ? Config::BUZZER_ON_LEVEL : buzzerOffLevel()
+                    confirmedObstacle ? Config::BUZZER_ON_LEVEL : buzzerOffLevel()
                 );
                 Serial.println(
-                    buzzerActive
+                    confirmedObstacle
                     ? "[OBSTACLE] DETECTED -> BUZZER ON"
                     : "[OBSTACLE] CLEAR -> BUZZER OFF"
                 );
