@@ -1,39 +1,35 @@
 #include "ultrasonic.h"
 #include <Arduino.h>
 #include <stdint.h>
-#include "pins.h"
-#include "config.h"
 
+UltrasonicSensor::UltrasonicSensor(const Config& config) : _config(config) {}
 
-namespace Ultrasonic {
-namespace {
-bool readSingleCm(float& outCm) {
-    digitalWrite(Pins::SLOT_TRIG, LOW);
+void UltrasonicSensor::init() {
+    pinMode(_config.triggerPin, OUTPUT);
+    digitalWrite(_config.triggerPin, LOW);
+    pinMode(_config.echoPin, INPUT);
+}
+
+bool UltrasonicSensor::readSingleCm(float& outCm) const{
+    digitalWrite(_config.triggerPin, LOW);
     delayMicroseconds(2);
-    digitalWrite(Pins::SLOT_TRIG, HIGH);
+    digitalWrite(_config.triggerPin, HIGH);
     delayMicroseconds(10);
-    digitalWrite(Pins::SLOT_TRIG, LOW);
+    digitalWrite(_config.triggerPin, LOW);
 
-    const uint32_t durationUs = pulseIn(Pins::SLOT_ECHO, HIGH, Config::SLOT_ECHO_TIMEOUT_US);
+    const uint32_t durationUs = pulseIn(_config.echoPin, HIGH, _config.echoTimeoutUs);
     if (durationUs == 0) return false;
 
     float cm = (durationUs * 0.0343f) / 2.0f;
-    if (cm < Config::SLOT_MIN_VALID_CM || cm > Config::SLOT_MAX_VALID_CM) {
+    if (cm < _config.minValidCm || cm > _config.maxValidCm) {
         return false;
     }
 
     outCm = cm;
     return true;
 }
-}
 
-void init() {
-    pinMode(Pins::SLOT_TRIG, OUTPUT);
-    digitalWrite(Pins::SLOT_TRIG, LOW);
-    pinMode(Pins::SLOT_ECHO, INPUT);
-}
-
-bool readDistanceCm(float& outCm) {
+bool UltrasonicSensor::readDistanceCm(float& outCm) const {
     constexpr uint8_t SAMPLE_COUNT = 3;
     constexpr uint32_t INTER_SAMPLE_DELAY_MS = 35;
 
@@ -57,5 +53,3 @@ bool readDistanceCm(float& outCm) {
     outCm = sum / static_cast<float>(validCount);
     return true;
 }
-
-} // Ultrasonic namespace
