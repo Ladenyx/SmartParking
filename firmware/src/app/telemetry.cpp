@@ -1,7 +1,10 @@
 #include "telemetry.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include "parking_logic.h"
+#include <slot_logic.h>
+#include <light_logic.h>
+#include <gate_type.h>
+#include <led_type.h>
 #include "sensors/light_sensor.h"
 #include "sensors/ultrasonic.h"
 #include "actuators/barrier.h"
@@ -15,7 +18,12 @@ namespace Telemetry {
 namespace {
 constexpr unsigned long READ_INTERVAL_MS = 500;
 
-ParkingLogic::SlotStatus currentSlotStatus = ParkingLogic::SlotStatus::UNKNOWN;
+const UltrasonicSensor* ultrasonicDevice = nullptr;
+const LightSensor* lightDevice = nullptr;
+Barrier* barrierDevice = nullptr;
+StatusLed* statusLedDevice = nullptr;
+
+SlotLogic::SlotStatus currentSlotStatus = SlotLogic::SlotStatus::UNKNOWN;
 bool slotFirstSent = false;
 unsigned long lastSlotReadMs = 0;
 unsigned long lastSlotSendMs = 0;
@@ -25,13 +33,14 @@ int lastSentLightPercent = -1;
 unsigned long lastLightReadMs = 0;
 unsigned long lastLightSendMs = 0;
 
-// Hàm gửi phản hồi qua topic MQTT sau khi ESP32 xử lý một lệnh
-// field = "state":
-//  value: "OPEN" hoặc "CLOSED"
-// field = "color"
-//  value: "OFF", "RED" hoặc "GREEN"
-void publishAck(const char* topic, const char* field, const char* value,
-                const char* cmdId, bool ok, const char* error) {
+void publishAck(
+    const char* topic,
+    const char* field,
+    const char* value,
+    const char* cmdId,
+    bool ok,
+    const char* error
+) {
     JsonDocument doc;
     doc["cmd_id"] = cmdId;
     doc[field] = value;
@@ -46,38 +55,39 @@ void publishAck(const char* topic, const char* field, const char* value,
     }
 }
 
-/// @brief Cập nhật trạng thái của slot đỗ xe và gửi dữ liệu qua MQTT nếu cần thiết
-/// @param now Thời gian hiện tại tính bằng millis()
 void updateSlot(unsigned long now) {
     if (slotFirstSent && (now - lastSlotReadMs < READ_INTERVAL_MS)) {
         return;
     }
     lastSlotReadMs = now;
 
+    if (!ultrasonicDevice) {
+        Serial.println("[Ultrasonic] device not initialized");
+        return;
+    }
     float cm = 0.0f;
-    bool valid = Ultrasonic::readDistanceCm(cm);
+    bool valid = ultrasonicDevice->readDistanceCm(cm);
 
-    ParkingLogic::OccupancyThresholds thresholds{
+    SlotLogic::OccupancyThresholds thresholds{
         Config::SLOT_OCCUPIED_CM,
         Config::SLOT_EMPTY_CM
     };
-    ParkingLogic::SlotStatus nextStatus = ParkingLogic::classifySlotStatus(valid, cm, currentSlotStatus, thresholds);
+    SlotLogic::SlotStatus nextStatus = SlotLogic::classifySlotStatus(valid, cm, currentSlotStatus, thresholds);
 
     bool statusChanged = (!slotFirstSent) || (nextStatus != currentSlotStatus);
-    bool periodicDue = (now - lastSlotSendMs >= Config::TELEMETRY_INTERVAL_MS); // dinh ky
+    bool periodicDue = (now - lastSlotSendMs >= Config::TELEMETRY_INTERVAL_MS);
     if (!statusChanged && !periodicDue) {
         return;
     }
 
     JsonDocument doc;
-    if (nextStatus == ParkingLogic::SlotStatus::UNKNOWN) {
+    if (nextStatus == SlotLogic::SlotStatus::UNKNOWN) {
         doc["distance_cm"] = nullptr;
     } else {
-        doc["distance_cm"] = ParkingLogic::roundDistanceOneDecimal(cm);
+        doc["distance_cm"] = SlotLogic::roundDistanceOneDecimal(cm);
     }
-    doc["status"] = ParkingLogic::slotStatusToString(nextStatus);
+    doc["status"] = SlotLogic::slotStatusToString(nextStatus);
     doc["uptime_ms"] = now;
-
     char payload[128];
     serializeJson(doc, payload, sizeof(payload));
 
@@ -85,7 +95,6 @@ void updateSlot(unsigned long now) {
         currentSlotStatus = nextStatus;
         slotFirstSent = true;
         lastSlotSendMs = now;
-        Serial.printf("[ID 1 TX] %s\n", payload);
     }
 }
 
@@ -97,16 +106,19 @@ void updateLight(unsigned long now) {
     }
     lastLightReadMs = now;
 
-    uint16_t rawAdc = LightSensor::readRawAdc();
-    uint8_t percent = ParkingLogic::adcToLightPercent(rawAdc, Config::LDR_ADC_DARK, Config::LDR_ADC_BRIGHT);
-    bool changed = ParkingLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
+    if (!lightDevice) {
+        Serial.println("[Light] device not initialized");
+        return;
+    }
+    uint16_t rawAdc = lightDevice->readRawAdc();
+    uint8_t percent = LightLogic::adcToLightPercent(rawAdc, Config::LDR_ADC_DARK, Config::LDR_ADC_BRIGHT);
+    bool changed = LightLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
     bool periodicDue = (now - lastLightSendMs >= Config::TELEMETRY_INTERVAL_MS);
 
     if (!lightFirstSent || changed || periodicDue) {
         JsonDocument doc;
         doc["light_pct"] = percent;
         doc["uptime_ms"] = now;
-
         char payload[96];
         serializeJson(doc, payload, sizeof(payload));
 
@@ -120,18 +132,47 @@ void updateLight(unsigned long now) {
 }
 } // namespace
 
+void init(
+    const UltrasonicSensor& ultrasonic,
+    const LightSensor& light,
+    Barrier& barrier,
+    StatusLed& statusLed
+) {
+    ultrasonicDevice = &ultrasonic;
+    lightDevice = &light;
+    barrierDevice = &barrier;
+    statusLedDevice = &statusLed;
+}
+
 void reset() {
     slotFirstSent = false;
     lightFirstSent = false;
     lastSentLightPercent = -1;
 }
 
-void onMqttConnected() {
+void onMqttConnected() {    
+    if (!barrierDevice || !statusLedDevice) {
+        Serial.println("[Telemetry] Barrier or StatusLed device not initialized");
+        return;
+    }
+
     reset();
-    publishAck(Topics::GATE_STATE, "state", Barrier::currentState(),
-               nullptr, true, nullptr);
-    publishAck(Topics::LED_STATE, "color", StatusLed::currentColor(),
-               nullptr, true, nullptr);
+
+    publishAck(
+        Topics::GATE_STATE,
+        "state", GateType::gateStateToString(barrierDevice->currentState()),
+        nullptr,
+        true,
+        nullptr
+    );
+    publishAck(
+        Topics::LED_STATE,
+        "color",
+        LedType::ledColorToString(statusLedDevice->currentColor()),
+        nullptr,
+        true,
+        nullptr
+    );
 }
 
 void loop() {
@@ -145,6 +186,10 @@ void handleCommand(const char* topic, const uint8_t* payload, unsigned int lengt
     const bool isLed = std::strcmp(topic, Topics::LED_CMD) == 0;
 
     if (!isGate && !isLed) return;
+    if (!barrierDevice || !statusLedDevice) {
+        Serial.println("[Telemetry] Barrier or StatusLed device not initialized");
+        return;
+    }
 
     JsonDocument doc;
     const auto parseError = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);
@@ -159,16 +204,50 @@ void handleCommand(const char* topic, const uint8_t* payload, unsigned int lengt
         return;
     }
 
-    const char* value = nullptr;
     const char* error = nullptr;
+    bool ok = true;
     if (isGate) {
-        const char* action = doc["action"].as<const char*>();
-        const bool ok = Barrier::applyAction(action, value, error);
-        publishAck(Topics::GATE_STATE, "state", value, cmdId, ok, error);
-    } else {
-        const char* color = doc["color"].as<const char*>();
-        const bool ok = StatusLed::applyColor(color, value, error);
-        publishAck(Topics::LED_STATE, "color", value, cmdId, ok, error);
+        const char* rawAction = doc["action"].as<const char*>();
+
+        GateType::GateAction action;
+        const bool parseSuccess = GateType::parseGateAction(rawAction, action);
+
+        if (!parseSuccess) {
+            ok = false;
+            error = "INVALID_ACTION";
+        } else {
+            ok = barrierDevice->apply(action, error);
+        }
+
+        publishAck(
+            Topics::GATE_STATE, "state",
+            GateType::gateStateToString(barrierDevice->currentState()),
+            cmdId,
+            ok,
+            error
+        );
+    } else if (isLed) {
+        const char* rawColor = doc["color"].as<const char*>();
+
+        LedType::LedColor color;
+        const bool parseSuccess = LedType::parseLedColor(rawColor, color);
+
+        if (!parseSuccess) {
+            ok = false;
+            error = "INVALID_COLOR";
+        } else {
+            statusLedDevice->setColor(color);
+            ok = true;
+            error = nullptr;
+        }
+
+        publishAck(
+            Topics::LED_STATE, "color",
+            LedType::ledColorToString(statusLedDevice->currentColor()),
+            cmdId,
+            ok,
+            error
+        );
     }
 }
 } // namespace Telemetry
