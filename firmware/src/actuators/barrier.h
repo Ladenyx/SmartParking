@@ -1,10 +1,5 @@
 #pragma once
 
-#include <ESP32Servo.h>
-#include "pins.h"
-#include "config.h"
-#include <cstring>
-
 namespace Barrier {
     void init();
 
