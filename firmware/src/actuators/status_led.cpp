@@ -1,5 +1,10 @@
 #include "status_led.h"
 
+#include <Adafruit_NeoPixel.h>
+#include <cstring>
+#include "config.h"
+#include "pins.h"
+
 namespace StatusLed {
     namespace {
         Adafruit_NeoPixel pixel(Config::LED_COUNT, Pins::STATUS_LED, NEO_GRB);

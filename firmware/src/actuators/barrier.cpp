@@ -1,5 +1,10 @@
 #include "barrier.h"
 
+#include <ESP32Servo.h>
+#include "pins.h"
+#include "config.h"
+#include <cstring>
+
 namespace Barrier {
     namespace {
         Servo servo;

@@ -1,10 +1,5 @@
 #pragma once
 
-#include <Adafruit_NeoPixel.h>
-#include <cstring>
-#include "config.h"
-#include "pins.h"
-
 namespace StatusLed {
 void init();
 
