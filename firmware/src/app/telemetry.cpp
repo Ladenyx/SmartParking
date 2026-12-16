@@ -97,7 +97,8 @@ void updateLight(unsigned long now) {
     }
     lastLightReadMs = now;
 
-    int percent = LightSensor::readLightPercent();
+    uint16_t rawAdc = LightSensor::readRawAdc();
+    uint8_t percent = ParkingLogic::adcToLightPercent(rawAdc, Config::LDR_ADC_DARK, Config::LDR_ADC_BRIGHT);
     bool changed = ParkingLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
     bool periodicDue = (now - lastLightSendMs >= Config::TELEMETRY_INTERVAL_MS);
 
