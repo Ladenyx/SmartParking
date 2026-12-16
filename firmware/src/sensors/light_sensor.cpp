@@ -1,8 +1,6 @@
 #include "light_sensor.h"
 #include <Arduino.h>
 #include "pins.h"
-#include <parking_logic.h>
-#include "config.h"
 
 namespace LightSensor {
 void init() {
@@ -26,11 +24,4 @@ uint16_t readRawAdc() {
     return static_cast<uint16_t>(sum / SAMPLE_COUNT);
 }
 
-uint8_t readLightPercent() {
-    return ParkingLogic::adcToLightPercent(
-        readRawAdc(),
-        Config::LDR_ADC_DARK,
-        Config::LDR_ADC_BRIGHT
-    );
-}
 } // namespace LightSensor
