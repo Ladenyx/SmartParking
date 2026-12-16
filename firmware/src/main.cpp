@@ -27,10 +27,10 @@ void loop() {
 
   if (WifiPortal::isConnected()) {
     MqttLink::loop();
-  }
 
-  if (MqttLink::isConnected()) {
-    Telemetry::loop();
+    if (MqttLink::isConnected()) {
+      Telemetry::loop();
+    }
   }
   delay(5);
 }
