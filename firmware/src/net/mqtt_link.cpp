@@ -5,7 +5,6 @@
 #include <PubSubClient.h>
 #include "secrets.h"
 #include "topics.h"
-#include "wifi_portal.h"
 #include "config.h"
 
 namespace MqttLink {
@@ -81,7 +80,7 @@ void init(MessageHandler onMessage, ConnectedHandler onConnected) {
 }
 
 bool isConnected() {
-    return WifiPortal::isConnected() && mqtt.connected();
+    return mqtt.connected();
 }
 
 void loop() {
