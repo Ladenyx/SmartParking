@@ -2,7 +2,22 @@
 
 #include <stdint.h>
 
-namespace Ultrasonic {
-void init();
-bool readDistanceCm(float& outCm);
-} // Ultrasonic namespace
+class UltrasonicSensor {
+public:
+    struct Config {
+        uint8_t triggerPin;
+        uint8_t echoPin;
+        uint32_t echoTimeoutUs;
+        float minValidCm;
+        float maxValidCm;
+    };
+
+    explicit UltrasonicSensor(const Config& config);
+    void init();
+    bool readDistanceCm(float& outCm) const;
+
+private:
+    const Config _config;
+    
+    bool readSingleCm(float& outCm) const;
+};

@@ -1,18 +1,25 @@
 #pragma once
 
-namespace StatusLed {
-void init();
+#include <stdint.h>
+#include <Adafruit_NeoPixel.h>
+#include <led_type.h>
 
-/// @brief Xử lý lệnh đổi màu hoặc tắt đèn chỉ dẫn.
-/// @param[ in ] color Màu yêu cầu: "OFF", "RED" hoặc "GREEN".
-/// @param[ out ] outColor Màu sau khi xử lý, hoặc màu hiện tại nếu lệnh thất bại.
-/// @param[ out ] outError Mã lỗi khi thất bại, hoặc nullptr khi thành công.
-/// @return true nếu xử lý lệnh thành công, false nếu xử lý thất bại.
-bool applyColor(const char* color
-                , const char*& outColor
-                , const char*& outError);
+class StatusLed {
+public:
+    struct Config {
+        uint8_t pin;
+        uint16_t ledCount;
+        uint8_t brightness;
+    };
 
-/// @brief Lấy màu đèn chỉ dẫn đang được firmware lưu.
-/// @return Chuỗi "OFF", "RED" hoặc "GREEN".
-const char* currentColor();
-} // StatusLed namespace
+    explicit StatusLed(const Config& config);
+
+    void init();
+    void setColor(LedType::LedColor color);
+    LedType::LedColor currentColor() const;
+
+private:
+    const Config _config;
+    Adafruit_NeoPixel _pixel;
+    LedType::LedColor _color;
+};

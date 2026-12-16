@@ -1,45 +1,30 @@
 #include "barrier.h"
 
-#include <ESP32Servo.h>
-#include "pins.h"
-#include "config.h"
-#include <cstring>
+Barrier::Barrier(const Config& config) : _config(config), _state(GateType::GateState::CLOSED) {}
 
-namespace Barrier {
-    namespace {
-        Servo servo;
-        const char* state = "CLOSED";
-    };
-    void init() {
-        servo.attach(Pins::GATE_SERVO, Config::SERVO_MIN_PULSE_US, Config::SERVO_MAX_PULSE_US);
-        servo.write(Config::SERVO_CLOSED_ANGLE);
+void Barrier::init() {
+    _servo.attach(_config.pin, _config.minPulseUs, _config.maxPulseUs);
+    _servo.write(_config.closeAngle);
+}
+
+bool Barrier::apply(GateType::GateAction action, const char*& outError) {
+    outError = nullptr;
+
+    if (!_servo.attached()) {
+        outError = "SERVO_NOT_READY";
+        return false;
     }
 
-    bool applyAction(const char* action, const char*& outState, const char*& outError) {
-        outState = state;
-        outError = nullptr;
-
-        const bool open = action && std::strcmp(action, "OPEN") == 0;
-        const bool close = action && std::strcmp(action, "CLOSE") == 0;
-        if (!open && !close) {
-            outError = "INVALID_ACTION";
-            return false;
-        }
-        if (!servo.attached()) {
-            outError = "SERVO_NOT_READY";
-            return false;
-        }
-
-        const char* nextState = open ? "OPEN" : "CLOSED";
-        if (std::strcmp(state, nextState) != 0) {
-            servo.write(open ? Config::SERVO_OPEN_ANGLE : Config::SERVO_CLOSED_ANGLE);
-            state = nextState;
-        }
-        outState = state;
-        return true;
+    const bool isOpen = action == GateType::GateAction::OPEN;
+    const GateType::GateState nextState = isOpen ? GateType::GateState::OPEN : GateType::GateState::CLOSED;
+    
+    if (_state != nextState) {
+        _servo.write(isOpen ? _config.openAngle : _config.closeAngle);
+        _state = nextState;
     }
+    return true;
+}
 
-    const char* currentState() {
-        return state;
-    }
-} // Barrier namespace
+GateType::GateState Barrier::currentState() const {
+    return _state;
+}
