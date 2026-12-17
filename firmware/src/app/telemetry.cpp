@@ -22,6 +22,7 @@ const UltrasonicSensor* ultrasonicDevice = nullptr;
 const LightSensor* lightDevice = nullptr;
 Barrier* barrierDevice = nullptr;
 StatusLed* statusLedDevice = nullptr;
+MqttLink* mqttDevice = nullptr;
 
 SlotLogic::SlotStatus currentSlotStatus = SlotLogic::SlotStatus::UNKNOWN;
 bool slotFirstSent = false;
@@ -41,30 +42,35 @@ void publishAck(
     bool ok,
     const char* error
 ) {
+    if (!mqttDevice) {
+        Serial.println("[Telemetry] MQTT device not initialized");
+        return;
+    }
+
     JsonDocument doc;
     doc["cmd_id"] = cmdId;
     doc[field] = value;
     doc["ok"] = ok;
     doc["error"] = error;
     doc["uptime_ms"] = millis();
+    char payload[160];
+    serializeJson(doc, payload, sizeof(payload));
 
-    String payload;
-    serializeJson(doc, payload);
-    if (!MqttLink::publishRetained(topic, payload.c_str())) {
+    if (!mqttDevice->publishRetained(topic, payload)) {
         Serial.printf("[MQTT] Publish failed: %s\n", topic);
     }
 }
 
 void updateSlot(unsigned long now) {
+    if (!ultrasonicDevice || !mqttDevice) {
+        Serial.println("[Telemetry] Ultrasonic or MQTT device not initialized");
+        return;
+    }
     if (slotFirstSent && (now - lastSlotReadMs < READ_INTERVAL_MS)) {
         return;
     }
     lastSlotReadMs = now;
 
-    if (!ultrasonicDevice) {
-        Serial.println("[Ultrasonic] device not initialized");
-        return;
-    }
     float cm = 0.0f;
     bool valid = ultrasonicDevice->readDistanceCm(cm);
 
@@ -91,25 +97,23 @@ void updateSlot(unsigned long now) {
     char payload[128];
     serializeJson(doc, payload, sizeof(payload));
 
-    if (MqttLink::publishRetained(Topics::SLOT_STATE, payload)) {
+    if (mqttDevice->publishRetained(Topics::SLOT_STATE, payload)) {
         currentSlotStatus = nextStatus;
         slotFirstSent = true;
         lastSlotSendMs = now;
     }
 }
 
-/// @brief Cập nhật trạng thái của cảm biến ánh sáng và gửi dữ liệu qua MQTT nếu cần thiết
-/// @param now Thời gian hiện tại tính bằng millis()
 void updateLight(unsigned long now) {
+    if (!lightDevice || !mqttDevice) {
+        Serial.println("[Telemetry] Light or MQTT device not initialized");
+        return;
+    }
     if (lightFirstSent && (now - lastLightReadMs) < READ_INTERVAL_MS) {
         return;
     }
     lastLightReadMs = now;
 
-    if (!lightDevice) {
-        Serial.println("[Light] device not initialized");
-        return;
-    }
     uint16_t rawAdc = lightDevice->readRawAdc();
     uint8_t percent = LightLogic::adcToLightPercent(rawAdc, Config::LDR_ADC_DARK, Config::LDR_ADC_BRIGHT);
     bool changed = LightLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
@@ -122,11 +126,10 @@ void updateLight(unsigned long now) {
         char payload[96];
         serializeJson(doc, payload, sizeof(payload));
 
-        if (MqttLink::publishRetained(Topics::LIGHT_STATE, payload)) {
+        if (mqttDevice->publishRetained(Topics::LIGHT_STATE, payload)) {
             lightFirstSent = true;
             lastSentLightPercent = percent;
             lastLightSendMs = now;
-            Serial.printf("[ID 4 TX] %s\n", payload);
         }
     }
 }
@@ -136,12 +139,14 @@ void init(
     const UltrasonicSensor& ultrasonic,
     const LightSensor& light,
     Barrier& barrier,
-    StatusLed& statusLed
+    StatusLed& statusLed,
+    MqttLink& mqtt
 ) {
     ultrasonicDevice = &ultrasonic;
     lightDevice = &light;
     barrierDevice = &barrier;
     statusLedDevice = &statusLed;
+    mqttDevice = &mqtt;
 }
 
 void reset() {
@@ -150,10 +155,29 @@ void reset() {
     lastSentLightPercent = -1;
 }
 
-void onMqttConnected() {    
-    if (!barrierDevice || !statusLedDevice) {
-        Serial.println("[Telemetry] Barrier or StatusLed device not initialized");
-        return;
+bool onMqttConnected() {    
+    if (!barrierDevice || !statusLedDevice || !mqttDevice) {
+        Serial.println("[Telemetry] Barrier, StatusLed, or MQTT device not initialized");
+        return false;
+    }
+
+    if (!mqttDevice->subscribeCmd(Topics::GATE_CMD)
+        || !mqttDevice->subscribeCmd(Topics::LED_CMD)
+    ) {
+        Serial.println("[Telemetry] Failed to subscribe to command topics");
+        return false;
+    }
+
+    JsonDocument doc;
+    doc["status"] = "ONLINE";
+    doc["uptime_ms"] = millis();
+    char payload[64];
+    serializeJson(doc, payload, sizeof(payload));
+
+    const bool published = mqttDevice->publishRetained(Topics::DEVICE_STATUS, payload);
+    if (!published) {
+        Serial.println("[Telemetry] Failed to publish ESP32 status");
+        return false;
     }
 
     reset();
@@ -173,6 +197,8 @@ void onMqttConnected() {
         true,
         nullptr
     );
+
+    return true;
 }
 
 void loop() {
