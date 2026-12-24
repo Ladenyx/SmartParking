@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <reconnect_policy.h>
 
 class WifiPortal {
 public:
@@ -14,11 +15,10 @@ public:
 
     explicit WifiPortal(const Config& config);
     bool connectOrStartPortal();
-    bool isConnected() const ;
+    bool isConnected() const;
     void loop();
 
 private:
     const Config _config;
-    unsigned long _lastReconnectMs = 0;
-    uint8_t _failedReconnectCount = 0;
+    ReconnectPolicy _policy;
 };
