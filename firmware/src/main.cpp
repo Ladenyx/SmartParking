@@ -17,7 +17,9 @@ ObstacleGuard::Config obstacleGuardConfig{
     .irPin = Pins::OBSTACLE_IR,
     .buzzerPin = Pins::BUZZER,
     .irObstacleLevel = Config::IR_OBSTACLE_LEVEL,
-    .buzzerOnLevel = Config::BUZZER_ON_LEVEL
+    .buzzerOnLevel = Config::BUZZER_ON_LEVEL,
+    .confirmSamples = Config::IR_CONFIRM_SAMPLES,
+    .pollIntervalMs = Config::IR_POLL_INTERVAL_MS
 };
 
 UltrasonicSensor::Config ultrasonicConfig{

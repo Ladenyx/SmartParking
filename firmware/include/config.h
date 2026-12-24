@@ -20,6 +20,8 @@ constexpr uint16_t SERVO_MAX_PULSE_US = 2400;
 // ID 3: IR & Active Buzzer MKE-M03
 constexpr uint8_t IR_OBSTACLE_LEVEL = LOW;
 constexpr uint8_t BUZZER_ON_LEVEL = HIGH;
+constexpr uint8_t IR_CONFIRM_SAMPLES = 3;
+constexpr uint32_t IR_POLL_INTERVAL_MS = 50;
 
 // ID 4: LDR MKE-S02
 constexpr uint16_t LDR_ADC_DARK = 2388; // Che tối kín -> 0%
@@ -46,9 +48,19 @@ constexpr char MQTT_WILL_PAYLOAD[] = "{\"status\":\"OFFLINE\"}";
 // Kiểm tra tính hợp lệ của tham số ngay lúc biên dịch
 static_assert(SLOT_MIN_VALID_CM < SLOT_MAX_VALID_CM, "SLOT_MIN_VALID_CM must be less than SLOT_MAX_VALID_CM");
 static_assert(SLOT_OCCUPIED_CM < SLOT_EMPTY_CM, "SLOT_OCCUPIED_CM must be less than SLOT_EMPTY_CM");
-static_assert(LDR_ADC_DARK != LDR_ADC_BRIGHT, "LDR_ADC_DARK must be different from LDR_ADC_BRIGHT");
+
 static_assert(SERVO_CLOSED_ANGLE <= 180 && SERVO_OPEN_ANGLE <= 180, "Servo angles must be in the range 0..180");
 static_assert(SERVO_MIN_PULSE_US < SERVO_MAX_PULSE_US, "SERVO_MIN_PULSE_US must be less than SERVO_MAX_PULSE_US");
+
+static_assert(IR_CONFIRM_SAMPLES > 0, "IR_CONFIRM_SAMPLES must be greater than 0");
+static_assert(IR_POLL_INTERVAL_MS > 0, "IR_POLL_INTERVAL_MS must be greater than 0");
+
+static_assert(LDR_ADC_DARK != LDR_ADC_BRIGHT, "LDR_ADC_DARK must be different from LDR_ADC_BRIGHT");
+static_assert(LDR_CHANGE_THRESHOLD_PCT > 0, "LDR_CHANGE_THRESHOLD_PCT must be greater than 0");
+
 static_assert(LED_COUNT > 0, "LED_COUNT must be greater than 0");
+
 static_assert(MQTT_BUFFER_SIZE >= 512, "MQTT_BUFFER_SIZE must be >= 512 theo data contract");
+
+
 } // namespace Config
