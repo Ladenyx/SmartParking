@@ -1,4 +1,5 @@
 #include "obstacle_guard.h"
+#include <debouncer.h>
 #include <Arduino.h>
 
 ObstacleGuard::ObstacleGuard(const Config& config) : _config(config) {}
@@ -36,31 +37,20 @@ uint8_t ObstacleGuard::buzzerOffLevel() const {
 }
 
 void ObstacleGuard::runLoop() {
-    constexpr uint8_t CONFIRM_SAMPLES = 3;
-
-    bool confirmedObstacle = false;
-    uint8_t confirmCount = 0;
+    Debouncer<bool> debouncer(_config.confirmSamples, false);
+    const TickType_t pollTicks = pdMS_TO_TICKS(_config.pollIntervalMs > 0 ? _config.pollIntervalMs : 1);
 
     while (true) {
-        const bool obstacleDetected = digitalRead(_config.irPin)
-                                    == _config.irObstacleLevel;
-        
-        if (obstacleDetected != confirmedObstacle) {
-            // New status that needs to be checked
-            confirmCount++;
-            if (confirmCount >= CONFIRM_SAMPLES) {
-                confirmedObstacle = obstacleDetected;
-                confirmCount = 0;
+        const bool obstacleDetected = digitalRead(_config.irPin) == _config.irObstacleLevel;
+        const bool stateChanged = debouncer.update(obstacleDetected);
 
-                digitalWrite(
-                    _config.buzzerPin,
-                    confirmedObstacle ? _config.buzzerOnLevel : buzzerOffLevel()
-                );
-            }
-        } else {
-            confirmCount = 0;
+        if (stateChanged) {
+            digitalWrite(
+                _config.buzzerPin,
+                debouncer.state() ? _config.buzzerOnLevel : buzzerOffLevel()
+            );
         }
 
-        vTaskDelay(pdMS_TO_TICKS(50));
+        vTaskDelay(pollTicks);
     }
 }
