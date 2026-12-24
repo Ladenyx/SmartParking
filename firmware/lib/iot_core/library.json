@@ -1,0 +1,6 @@
+{
+    "name": "iot_core",
+    "version": "0.1.0",
+    "frameworks": "*",
+    "platforms": "*"
+}
