@@ -1,4 +1,5 @@
 #include "telemetry.h"
+#include <telemetry_scheduler.h>
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <slot_logic.h>
@@ -16,7 +17,7 @@
 
 namespace Telemetry {
 namespace {
-constexpr unsigned long READ_INTERVAL_MS = 500;
+constexpr uint32_t READ_INTERVAL_MS = 500;
 
 const UltrasonicSensor* ultrasonicDevice = nullptr;
 const LightSensor* lightDevice = nullptr;
@@ -25,14 +26,17 @@ StatusLed* statusLedDevice = nullptr;
 MqttLink* mqttDevice = nullptr;
 
 SlotLogic::SlotStatus currentSlotStatus = SlotLogic::SlotStatus::UNKNOWN;
-bool slotFirstSent = false;
-unsigned long lastSlotReadMs = 0;
-unsigned long lastSlotSendMs = 0;
 
-bool lightFirstSent = false;
+TelemetryScheduler slotScheduler(TelemetryScheduler::Config{
+    .readIntervalMs = READ_INTERVAL_MS,
+    .publishIntervalMs = Config::TELEMETRY_INTERVAL_MS
+});
+TelemetryScheduler lightScheduler(TelemetryScheduler::Config{
+    .readIntervalMs = READ_INTERVAL_MS,
+    .publishIntervalMs = Config::TELEMETRY_INTERVAL_MS
+});
+
 int lastSentLightPercent = -1;
-unsigned long lastLightReadMs = 0;
-unsigned long lastLightSendMs = 0;
 
 void publishAck(
     const char* topic,
@@ -61,15 +65,14 @@ void publishAck(
     }
 }
 
-void updateSlot(unsigned long now) {
+void updateSlot(uint32_t now) {
     if (!ultrasonicDevice || !mqttDevice) {
         Serial.println("[Telemetry] Ultrasonic or MQTT device not initialized");
         return;
     }
-    if (slotFirstSent && (now - lastSlotReadMs < READ_INTERVAL_MS)) {
-        return;
-    }
-    lastSlotReadMs = now;
+
+    if (!slotScheduler.shouldRead(now)) return;
+    slotScheduler.markRead(now);
 
     float cm = 0.0f;
     bool valid = ultrasonicDevice->readDistanceCm(cm);
@@ -80,11 +83,8 @@ void updateSlot(unsigned long now) {
     };
     SlotLogic::SlotStatus nextStatus = SlotLogic::classifySlotStatus(valid, cm, currentSlotStatus, thresholds);
 
-    bool statusChanged = (!slotFirstSent) || (nextStatus != currentSlotStatus);
-    bool periodicDue = (now - lastSlotSendMs >= Config::TELEMETRY_INTERVAL_MS);
-    if (!statusChanged && !periodicDue) {
-        return;
-    }
+    const bool statusChanged = (nextStatus != currentSlotStatus);
+    if (!slotScheduler.shouldPublish(now, statusChanged)) return;
 
     JsonDocument doc;
     if (nextStatus == SlotLogic::SlotStatus::UNKNOWN) {
@@ -99,38 +99,34 @@ void updateSlot(unsigned long now) {
 
     if (mqttDevice->publishRetained(Topics::SLOT_STATE, payload)) {
         currentSlotStatus = nextStatus;
-        slotFirstSent = true;
-        lastSlotSendMs = now;
+        slotScheduler.markPublished(now);
     }
 }
 
-void updateLight(unsigned long now) {
+void updateLight(uint32_t now) {
     if (!lightDevice || !mqttDevice) {
         Serial.println("[Telemetry] Light or MQTT device not initialized");
         return;
     }
-    if (lightFirstSent && (now - lastLightReadMs) < READ_INTERVAL_MS) {
-        return;
-    }
-    lastLightReadMs = now;
+
+    if (!lightScheduler.shouldRead(now)) return;
+    lightScheduler.markRead(now);
 
     uint16_t rawAdc = lightDevice->readRawAdc();
     uint8_t percent = LightLogic::adcToLightPercent(rawAdc, Config::LDR_ADC_DARK, Config::LDR_ADC_BRIGHT);
-    bool changed = LightLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
-    bool periodicDue = (now - lastLightSendMs >= Config::TELEMETRY_INTERVAL_MS);
+    const bool lightChanged = LightLogic::shouldPublishLightChange(percent, lastSentLightPercent, Config::LDR_CHANGE_THRESHOLD_PCT);
 
-    if (!lightFirstSent || changed || periodicDue) {
-        JsonDocument doc;
-        doc["light_pct"] = percent;
-        doc["uptime_ms"] = now;
-        char payload[96];
-        serializeJson(doc, payload, sizeof(payload));
+    if (!lightScheduler.shouldPublish(now, lightChanged)) return;
 
-        if (mqttDevice->publishRetained(Topics::LIGHT_STATE, payload)) {
-            lightFirstSent = true;
-            lastSentLightPercent = percent;
-            lastLightSendMs = now;
-        }
+    JsonDocument doc;
+    doc["light_pct"] = percent;
+    doc["uptime_ms"] = now;
+    char payload[96];
+    serializeJson(doc, payload, sizeof(payload));
+
+    if (mqttDevice->publishRetained(Topics::LIGHT_STATE, payload)) {
+        lightScheduler.markPublished(now);
+        lastSentLightPercent = percent;
     }
 }
 } // namespace
@@ -150,8 +146,8 @@ void init(
 }
 
 void reset() {
-    slotFirstSent = false;
-    lightFirstSent = false;
+    slotScheduler.reset();
+    lightScheduler.reset();
     lastSentLightPercent = -1;
 }
 
@@ -202,7 +198,7 @@ bool onMqttConnected() {
 }
 
 void loop() {
-    unsigned long now = millis();
+    const uint32_t now = millis();
     updateSlot(now);
     updateLight(now);
 }
