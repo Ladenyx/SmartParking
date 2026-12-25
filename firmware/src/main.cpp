@@ -8,29 +8,115 @@
 #include "net/mqtt_link.h"
 #include "app/telemetry.h"
 #include "config.h"
+#include "pins.h"
+#include "secrets.h"
+#include "topics.h"
+
+namespace {
+ObstacleGuard::Config obstacleGuardConfig{
+    .irPin = Pins::OBSTACLE_IR,
+    .buzzerPin = Pins::BUZZER,
+    .irObstacleLevel = Config::IR_OBSTACLE_LEVEL,
+    .buzzerOnLevel = Config::BUZZER_ON_LEVEL,
+    .confirmSamples = Config::IR_CONFIRM_SAMPLES,
+    .pollIntervalMs = Config::IR_POLL_INTERVAL_MS
+};
+
+UltrasonicSensor::Config ultrasonicConfig{
+    .triggerPin = Pins::SLOT_TRIG,
+    .echoPin = Pins::SLOT_ECHO,
+    .echoTimeoutUs = Config::SLOT_ECHO_TIMEOUT_US,
+    .minValidCm = Config::SLOT_MIN_VALID_CM,
+    .maxValidCm = Config::SLOT_MAX_VALID_CM
+};
+
+LightSensor::Config lightSensorConfig{
+    .pin = Pins::LIGHT_LDR
+};
+
+Barrier::Config barrierConfig{
+    .pin = Pins::GATE_SERVO,
+    .closeAngle = Config::SERVO_CLOSED_ANGLE,
+    .openAngle = Config::SERVO_OPEN_ANGLE,
+    .minPulseUs = Config::SERVO_MIN_PULSE_US,
+    .maxPulseUs = Config::SERVO_MAX_PULSE_US
+};
+
+StatusLed::Config statusLedConfig{
+    .pin = Pins::STATUS_LED,
+    .ledCount = Config::LED_COUNT,
+    .brightness = Config::LED_BRIGHTNESS
+};
+
+WifiPortal::Config wifiPortalConfig{
+    .apName = Config::WIFI_AP_NAME,
+    .reconnectIntervalMs = Config::WIFI_RECONNECT_INTERVAL_MS,
+    .maxReconnectAttempts = Config::WIFI_MAX_RECONNECT_ATTEMPTS,
+    .connectTimeoutS = Config::WIFI_CONNECT_TIMEOUT_S,
+    .portalTimeoutS = Config::WIFI_PORTAL_TIMEOUT_S
+};
+
+MqttLink::Config mqttLinkConfig{
+    .host = Secrets::MQTT_HOST,
+    .port = Secrets::MQTT_PORT,
+    .user = Secrets::MQTT_USER,
+    .password = Secrets::MQTT_PASS,
+    .rootCa = Secrets::EMQX_ROOT_CA,
+    .clientIdPrefix = Config::MQTT_CLIENT_ID_PREFIX,
+    .willTopic = Topics::DEVICE_STATUS,
+    .willPayload = Config::MQTT_WILL_PAYLOAD,
+    .willQos = 1,
+    .willRetain = true,
+    .bufferSize = Config::MQTT_BUFFER_SIZE,
+    .keepAliveS = Config::MQTT_KEEPALIVE_S,
+    .socketTimeoutS = Config::MQTT_SOCKET_TIMEOUT_S,
+    .retryIntervalMs = Config::MQTT_RETRY_INTERVAL_MS
+};
+
+ObstacleGuard obstacleGuard(obstacleGuardConfig);
+UltrasonicSensor ultrasonic(ultrasonicConfig);
+LightSensor lightSensor(lightSensorConfig);
+Barrier barrier(barrierConfig);
+StatusLed statusLed(statusLedConfig);
+WifiPortal wifiPortal(wifiPortalConfig);
+MqttLink mqttLink(mqttLinkConfig);
+} // anonymous namespace
 
 void setup() {
-  Serial.begin(115200);
-  ObstacleGuard::startTask();
+    Serial.begin(115200);
 
-  Ultrasonic::init();
-  LightSensor::init();
-  Barrier::init();
-  StatusLed::init();
+    obstacleGuard.startTask();
 
-  WifiPortal::connectOrStartPortal(Config::WIFI_AP_NAME);
-  MqttLink::init(Telemetry::handleCommand, Telemetry::onMqttConnected);
+    ultrasonic.init();
+    lightSensor.init();
+    barrier.init();
+    statusLed.init();
+
+    Telemetry::init(
+        ultrasonic,
+        lightSensor,
+        barrier,
+        statusLed,
+        mqttLink
+    );
+
+    wifiPortal.connectOrStartPortal();
+
+    mqttLink.init(
+        Telemetry::handleCommand,
+        Telemetry::onMqttConnected
+    );
 }
 
 void loop() {
-  WifiPortal::loop();
+    wifiPortal.loop();
 
-  if (WifiPortal::isConnected()) {
-    MqttLink::loop();
-  }
+    if (wifiPortal.isConnected()) {
+        mqttLink.loop();
 
-  if (MqttLink::isConnected()) {
-    Telemetry::loop();
-  }
-  delay(5);
+        if (mqttLink.isConnected()) {
+            Telemetry::loop();
+        }
+    }
+    delay(5);
 }
