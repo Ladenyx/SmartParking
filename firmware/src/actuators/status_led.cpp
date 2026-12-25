@@ -1,47 +1,42 @@
 #include "status_led.h"
 
-namespace StatusLed {
-    namespace {
-        Adafruit_NeoPixel pixel(Config::LED_COUNT, Pins::STATUS_LED, NEO_GRB);
-        const char* current = "OFF";
-    }
-    void init() {
-        pixel.begin();
-        pixel.setBrightness(Config::LED_BRIGHTNESS);
-        pixel.clear();
-        pixel.show();
-    }
+StatusLed::StatusLed(const Config& config)
+    : _config(config),
+    _pixel(
+        config.ledCount,
+        config.pin,
+        NEO_GRB + NEO_KHZ800
+    ),
+    _color(LedType::LedColor::OFF)
+{}
 
-    bool applyColor(const char* color, const char*& outColor, const char*& outError) {
-        outColor = current;
-        outError = nullptr;
-        if (color == nullptr) {
-            outError = "INVALID_COLOR";
-            return false;
-        }
+void StatusLed::init() {
+    _pixel.begin();
+    _pixel.setBrightness(_config.brightness);
+    _pixel.clear();
+    _pixel.show();
+}
 
-        uint32_t rgb = 0;
-        if (std::strcmp(color, "RED") == 0) {
-            rgb = pixel.Color(255, 0, 0);
-            current = "RED";
-        } else if (std::strcmp(color, "GREEN") == 0) {
-            rgb = pixel.Color(0, 255, 0);
-            current = "GREEN";
-        }else if (std::strcmp(color, "OFF") == 0) {
+void StatusLed::setColor(LedType::LedColor color) {
+    uint32_t rgb = 0;
+    switch (color) {
+        case LedType::LedColor::RED:
+            rgb = _pixel.Color(255, 0, 0);
+            _color = LedType::LedColor::RED;
+            break;
+        case LedType::LedColor::GREEN:
+            rgb = _pixel.Color(0, 255, 0);
+            _color = LedType::LedColor::GREEN;
+            break;
+        case LedType::LedColor::OFF:
             rgb = 0;
-            current = "OFF";
-        } else {
-            outError = "INVALID_COLOR";
-            return false;
-        }
-
-        pixel.fill(rgb);
-        pixel.show();
-        outColor = current;
-        return true;
+            _color = LedType::LedColor::OFF;
+            break;
     }
+    _pixel.fill(rgb);
+    _pixel.show();
+}
 
-    const char* currentColor() {
-        return current;
-    }
-} // StatusLed namespace
+LedType::LedColor StatusLed::currentColor() const {
+    return _color;
+}
