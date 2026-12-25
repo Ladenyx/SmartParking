@@ -43,7 +43,6 @@ constexpr uint16_t MQTT_KEEPALIVE_S = 15;
 constexpr uint16_t MQTT_SOCKET_TIMEOUT_S = 5;
 constexpr uint32_t MQTT_RETRY_INTERVAL_MS = 5000;
 constexpr char MQTT_CLIENT_ID_PREFIX[] = "smartparking-esp32-";
-constexpr char MQTT_WILL_PAYLOAD[] = "{\"status\":\"OFFLINE\"}";
 
 // Kiểm tra tính hợp lệ của tham số ngay lúc biên dịch
 static_assert(SLOT_MIN_VALID_CM < SLOT_MAX_VALID_CM, "SLOT_MIN_VALID_CM must be less than SLOT_MAX_VALID_CM");
