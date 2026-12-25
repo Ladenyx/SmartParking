@@ -7,6 +7,7 @@
 #include "net/wifi_portal.h"
 #include "net/mqtt_link.h"
 #include "app/telemetry.h"
+#include <protocol_codec.h>
 #include "config.h"
 #include "pins.h"
 #include "secrets.h"
@@ -64,7 +65,7 @@ MqttLink::Config mqttLinkConfig{
     .rootCa = Secrets::EMQX_ROOT_CA,
     .clientIdPrefix = Config::MQTT_CLIENT_ID_PREFIX,
     .willTopic = Topics::DEVICE_STATUS,
-    .willPayload = Config::MQTT_WILL_PAYLOAD,
+    .willPayload = ProtocolCodec::DEVICE_OFFLINE_PAYLOAD,
     .willQos = 1,
     .willRetain = true,
     .bufferSize = Config::MQTT_BUFFER_SIZE,
