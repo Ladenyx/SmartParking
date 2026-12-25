@@ -1,7 +1,7 @@
 #include "telemetry.h"
 #include <telemetry_scheduler.h>
 #include <Arduino.h>
-#include <ArduinoJson.h>
+#include <protocol_codec.h>
 #include <slot_logic.h>
 #include <light_logic.h>
 #include <gate_type.h>
@@ -38,31 +38,48 @@ TelemetryScheduler lightScheduler(TelemetryScheduler::Config{
 
 int lastSentLightPercent = -1;
 
-void publishAck(
-    const char* topic,
-    const char* field,
-    const char* value,
+bool publishPayload(const char* topic, const char* payload) {
+    if (!mqttDevice) {
+        Serial.println("[Telemetry] MQTT device not initialized");
+        return false;
+    }
+
+    if (!mqttDevice->publishRetained(topic, payload)) {
+        Serial.printf("[MQTT] Publish failed: %s\n", topic);
+        return false;
+    }
+
+    return true;
+}
+
+void publishGateAck(
+    GateType::GateState state,
     const char* cmdId,
     bool ok,
     const char* error
 ) {
-    if (!mqttDevice) {
-        Serial.println("[Telemetry] MQTT device not initialized");
+    char payload[ProtocolCodec::ACK_BUF_SIZE];
+    if (!ProtocolCodec::encodeGateState(state, cmdId, ok, error, millis(), payload, sizeof(payload))) {
+        Serial.println("[Telemetry] Failed to encode gate state");
         return;
     }
 
-    JsonDocument doc;
-    doc["cmd_id"] = cmdId;
-    doc[field] = value;
-    doc["ok"] = ok;
-    doc["error"] = error;
-    doc["uptime_ms"] = millis();
-    char payload[160];
-    serializeJson(doc, payload, sizeof(payload));
+    publishPayload(Topics::GATE_STATE, payload);
+}
 
-    if (!mqttDevice->publishRetained(topic, payload)) {
-        Serial.printf("[MQTT] Publish failed: %s\n", topic);
+void publishLedAck(
+    LedType::LedColor color,
+    const char* cmdId,
+    bool ok,
+    const char* error
+) {
+    char payload[ProtocolCodec::ACK_BUF_SIZE];
+    if (!ProtocolCodec::encodeLedState(color, cmdId, ok, error, millis(), payload, sizeof(payload))) {
+        Serial.println("[Telemetry] Failed to encode LED state");
+        return;
     }
+
+    publishPayload(Topics::LED_STATE, payload);
 }
 
 void updateSlot(uint32_t now) {
@@ -86,18 +103,13 @@ void updateSlot(uint32_t now) {
     const bool statusChanged = (nextStatus != currentSlotStatus);
     if (!slotScheduler.shouldPublish(now, statusChanged)) return;
 
-    JsonDocument doc;
-    if (nextStatus == SlotLogic::SlotStatus::UNKNOWN) {
-        doc["distance_cm"] = nullptr;
-    } else {
-        doc["distance_cm"] = SlotLogic::roundDistanceOneDecimal(cm);
+    char payload[ProtocolCodec::SLOT_STATE_BUF_SIZE];
+    if (!ProtocolCodec::encodeSlotState(nextStatus, cm, now, payload, sizeof(payload))) {
+        Serial.println("[Telemetry] Failed to encode slot state");
+        return;
     }
-    doc["status"] = SlotLogic::slotStatusToString(nextStatus);
-    doc["uptime_ms"] = now;
-    char payload[128];
-    serializeJson(doc, payload, sizeof(payload));
 
-    if (mqttDevice->publishRetained(Topics::SLOT_STATE, payload)) {
+    if (publishPayload(Topics::SLOT_STATE, payload)) {
         currentSlotStatus = nextStatus;
         slotScheduler.markPublished(now);
     }
@@ -118,13 +130,13 @@ void updateLight(uint32_t now) {
 
     if (!lightScheduler.shouldPublish(now, lightChanged)) return;
 
-    JsonDocument doc;
-    doc["light_pct"] = percent;
-    doc["uptime_ms"] = now;
-    char payload[96];
-    serializeJson(doc, payload, sizeof(payload));
+    char payload[ProtocolCodec::LIGHT_STATE_BUF_SIZE];
+    if (!ProtocolCodec::encodeLightState(percent, now, payload, sizeof(payload))) {
+        Serial.println("[Telemetry] Failed to encode light state");
+        return;
+    }
 
-    if (mqttDevice->publishRetained(Topics::LIGHT_STATE, payload)) {
+    if (publishPayload(Topics::LIGHT_STATE, payload)) {
         lightScheduler.markPublished(now);
         lastSentLightPercent = percent;
     }
@@ -151,7 +163,7 @@ void reset() {
     lastSentLightPercent = -1;
 }
 
-bool onMqttConnected() {    
+bool onMqttConnected() {
     if (!barrierDevice || !statusLedDevice || !mqttDevice) {
         Serial.println("[Telemetry] Barrier, StatusLed, or MQTT device not initialized");
         return false;
@@ -164,35 +176,20 @@ bool onMqttConnected() {
         return false;
     }
 
-    JsonDocument doc;
-    doc["status"] = "ONLINE";
-    doc["uptime_ms"] = millis();
-    char payload[64];
-    serializeJson(doc, payload, sizeof(payload));
+    char payload[ProtocolCodec::DEVICE_STATUS_BUF_SIZE];
+    if (!ProtocolCodec::encodeDeviceOnline(millis(), payload, sizeof(payload))) {
+        Serial.println("[Telemetry] Failed to encode ESP32 status");
+        return false;
+    }
 
-    const bool published = mqttDevice->publishRetained(Topics::DEVICE_STATUS, payload);
-    if (!published) {
-        Serial.println("[Telemetry] Failed to publish ESP32 status");
+    if (!publishPayload(Topics::DEVICE_STATUS, payload)) {
         return false;
     }
 
     reset();
 
-    publishAck(
-        Topics::GATE_STATE,
-        "state", GateType::gateStateToString(barrierDevice->currentState()),
-        nullptr,
-        true,
-        nullptr
-    );
-    publishAck(
-        Topics::LED_STATE,
-        "color",
-        LedType::ledColorToString(statusLedDevice->currentColor()),
-        nullptr,
-        true,
-        nullptr
-    );
+    publishGateAck(barrierDevice->currentState(), nullptr, true, nullptr);
+    publishLedAck(statusLedDevice->currentColor(), nullptr, true, nullptr);
 
     return true;
 }
@@ -204,72 +201,67 @@ void loop() {
 }
 
 void handleCommand(const char* topic, const uint8_t* payload, unsigned int length) {
+    if (topic == nullptr) return;
+
     const bool isGate = std::strcmp(topic, Topics::GATE_CMD) == 0;
     const bool isLed = std::strcmp(topic, Topics::LED_CMD) == 0;
 
     if (!isGate && !isLed) return;
-    if (!barrierDevice || !statusLedDevice) {
-        Serial.println("[Telemetry] Barrier or StatusLed device not initialized");
-        return;
-    }
 
-    JsonDocument doc;
-    const auto parseError = deserializeJson(doc, reinterpret_cast<const char*>(payload), length);
-    if (parseError) {
-        Serial.printf("[CMD] Invalid JSON on %s\n", topic);
-        return;
-    }
-
-    const char* cmdId = doc["cmd_id"].as<const char*>();
-    if (!cmdId || cmdId[0] == '\0') {
-        Serial.printf("[CMD] Missing cmd_id on %s\n", topic);
-        return;
-    }
-
-    const char* error = nullptr;
-    bool ok = true;
     if (isGate) {
-        const char* rawAction = doc["action"].as<const char*>();
-
-        GateType::GateAction action;
-        const bool parseSuccess = GateType::parseGateAction(rawAction, action);
-
-        if (!parseSuccess) {
-            ok = false;
-            error = "INVALID_ACTION";
-        } else {
-            ok = barrierDevice->apply(action, error);
+        if (!barrierDevice) {
+            Serial.println("[Telemetry] Barrier device not initialized");
+            return;
         }
 
-        publishAck(
-            Topics::GATE_STATE, "state",
-            GateType::gateStateToString(barrierDevice->currentState()),
-            cmdId,
-            ok,
-            error
-        );
-    } else if (isLed) {
-        const char* rawColor = doc["color"].as<const char*>();
-
-        LedType::LedColor color;
-        const bool parseSuccess = LedType::parseLedColor(rawColor, color);
-
-        if (!parseSuccess) {
+        bool ok = false;
+        const char* error = nullptr;
+        ProtocolCodec::GateCommand cmd{};
+        switch (ProtocolCodec::decodeGateCommand(payload, length, cmd)) {
+        case ProtocolCodec::DecodeStatus::INVALID_JSON:
+            Serial.printf("[CMD] Invalid JSON on %s\n", topic);
+            return;
+        case ProtocolCodec::DecodeStatus::MISSING_CMD_ID:
+            Serial.printf("[CMD] Missing cmd_id on %s\n", topic);
+            return;
+        case ProtocolCodec::DecodeStatus::INVALID_VALUE:
             ok = false;
-            error = "INVALID_COLOR";
-        } else {
-            statusLedDevice->setColor(color);
+            error = ProtocolCodec::ERR_INVALID_ACTION;
+            break;
+        case ProtocolCodec::DecodeStatus::OK:
+            ok = barrierDevice->apply(cmd.action, error);
+            break;
+        }
+
+        publishGateAck(barrierDevice->currentState(), cmd.cmdId, ok, error);
+    } else if (isLed) {
+        if (!statusLedDevice) {
+            Serial.println("[Telemetry] StatusLed device not initialized");
+            return;
+        }
+
+        bool ok = false;
+        const char* error = nullptr;
+        ProtocolCodec::LedCommand cmd{};
+        switch (ProtocolCodec::decodeLedCommand(payload, length, cmd)) {
+        case ProtocolCodec::DecodeStatus::INVALID_JSON:
+            Serial.printf("[CMD] Invalid JSON on %s\n", topic);
+            return;
+        case ProtocolCodec::DecodeStatus::MISSING_CMD_ID:
+            Serial.printf("[CMD] Missing cmd_id on %s\n", topic);
+            return;
+        case ProtocolCodec::DecodeStatus::INVALID_VALUE:
+            ok = false;
+            error = ProtocolCodec::ERR_INVALID_COLOR;
+            break;
+        case ProtocolCodec::DecodeStatus::OK:
+            statusLedDevice->setColor(cmd.color);
             ok = true;
             error = nullptr;
+            break;
         }
 
-        publishAck(
-            Topics::LED_STATE, "color",
-            LedType::ledColorToString(statusLedDevice->currentColor()),
-            cmdId,
-            ok,
-            error
-        );
+        publishLedAck(statusLedDevice->currentColor(), cmd.cmdId, ok, error);
     }
 }
 } // namespace Telemetry
