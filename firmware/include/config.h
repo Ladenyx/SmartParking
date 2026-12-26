@@ -10,6 +10,7 @@ constexpr float SLOT_MAX_VALID_CM = 400.0f;
 constexpr float SLOT_OCCUPIED_CM = 10.0f;
 constexpr float SLOT_EMPTY_CM = 15.0f;
 constexpr uint32_t TELEMETRY_INTERVAL_MS = 5000;
+constexpr uint32_t TELEMETRY_READ_INTERVAL_MS = 500;
 
 // ID 2: Servo SG90
 constexpr uint8_t SERVO_CLOSED_ANGLE = 0;
@@ -47,6 +48,7 @@ constexpr char MQTT_CLIENT_ID_PREFIX[] = "smartparking-esp32-";
 // Kiểm tra tính hợp lệ của tham số ngay lúc biên dịch
 static_assert(SLOT_MIN_VALID_CM < SLOT_MAX_VALID_CM, "SLOT_MIN_VALID_CM must be less than SLOT_MAX_VALID_CM");
 static_assert(SLOT_OCCUPIED_CM < SLOT_EMPTY_CM, "SLOT_OCCUPIED_CM must be less than SLOT_EMPTY_CM");
+static_assert(TELEMETRY_READ_INTERVAL_MS > 0, "TELEMETRY_READ_INTERVAL_MS must be greater than 0");
 
 static_assert(SERVO_CLOSED_ANGLE <= 180 && SERVO_OPEN_ANGLE <= 180, "Servo angles must be in the range 0..180");
 static_assert(SERVO_MIN_PULSE_US < SERVO_MAX_PULSE_US, "SERVO_MIN_PULSE_US must be less than SERVO_MAX_PULSE_US");
@@ -59,7 +61,7 @@ static_assert(LDR_CHANGE_THRESHOLD_PCT > 0, "LDR_CHANGE_THRESHOLD_PCT must be gr
 
 static_assert(LED_COUNT > 0, "LED_COUNT must be greater than 0");
 
-static_assert(MQTT_BUFFER_SIZE >= 512, "MQTT_BUFFER_SIZE must be >= 512 theo data contract");
+static_assert(MQTT_BUFFER_SIZE >= 512, "MQTT_BUFFER_SIZE must be >= 512 per data contract");
 
 
 } // namespace Config
