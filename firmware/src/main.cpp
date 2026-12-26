@@ -6,16 +6,21 @@
 #include "actuators/status_led.h"
 #include "net/wifi_portal.h"
 #include "net/mqtt_link.h"
-#include <telemetry_publisher.h>
+#include <slot_telemetry.h>
+#include <light_telemetry.h>
+#include <command_handler.h>
+#include <gate_controller.h>
+#include <led_controller.h>
 #include <command_dispatcher.h>
 #include <protocol_codec.h>
+#include <slot_logic.h>
 #include "config.h"
 #include "pins.h"
 #include "secrets.h"
 #include "topics.h"
 
 namespace {
-ObstacleGuard::Config obstacleGuardConfig{
+constexpr ObstacleGuard::Config obstacleGuardConfig{
     .irPin = Pins::OBSTACLE_IR,
     .buzzerPin = Pins::BUZZER,
     .irObstacleLevel = Config::IR_OBSTACLE_LEVEL,
@@ -24,7 +29,7 @@ ObstacleGuard::Config obstacleGuardConfig{
     .pollIntervalMs = Config::IR_POLL_INTERVAL_MS
 };
 
-UltrasonicSensor::Config ultrasonicConfig{
+constexpr UltrasonicSensor::Config ultrasonicConfig{
     .triggerPin = Pins::SLOT_TRIG,
     .echoPin = Pins::SLOT_ECHO,
     .echoTimeoutUs = Config::SLOT_ECHO_TIMEOUT_US,
@@ -32,11 +37,11 @@ UltrasonicSensor::Config ultrasonicConfig{
     .maxValidCm = Config::SLOT_MAX_VALID_CM
 };
 
-LightSensor::Config lightSensorConfig{
+constexpr LightSensor::Config lightSensorConfig{
     .pin = Pins::LIGHT_LDR
 };
 
-Barrier::Config barrierConfig{
+constexpr Barrier::Config barrierConfig{
     .pin = Pins::GATE_SERVO,
     .closeAngle = Config::SERVO_CLOSED_ANGLE,
     .openAngle = Config::SERVO_OPEN_ANGLE,
@@ -44,13 +49,13 @@ Barrier::Config barrierConfig{
     .maxPulseUs = Config::SERVO_MAX_PULSE_US
 };
 
-StatusLed::Config statusLedConfig{
+constexpr StatusLed::Config statusLedConfig{
     .pin = Pins::STATUS_LED,
     .ledCount = Config::LED_COUNT,
     .brightness = Config::LED_BRIGHTNESS
 };
 
-WifiPortal::Config wifiPortalConfig{
+constexpr WifiPortal::Config wifiPortalConfig{
     .apName = Config::WIFI_AP_NAME,
     .reconnectIntervalMs = Config::WIFI_RECONNECT_INTERVAL_MS,
     .maxReconnectAttempts = Config::WIFI_MAX_RECONNECT_ATTEMPTS,
@@ -58,7 +63,7 @@ WifiPortal::Config wifiPortalConfig{
     .portalTimeoutS = Config::WIFI_PORTAL_TIMEOUT_S
 };
 
-MqttLink::Config mqttLinkConfig{
+constexpr MqttLink::Config mqttLinkConfig{
     .host = Secrets::MQTT_HOST,
     .port = Secrets::MQTT_PORT,
     .user = Secrets::MQTT_USER,
@@ -83,30 +88,50 @@ StatusLed statusLed(statusLedConfig);
 WifiPortal wifiPortal(wifiPortalConfig);
 MqttLink mqttLink(mqttLinkConfig);
 
-TelemetryPublisher::Config telemetryConfig{
-    .slotStateTopic = Topics::SLOT_STATE,
-    .lightStateTopic = Topics::LIGHT_STATE,
+constexpr SlotTelemetry::Config slotTelemetryConfig{
+    .stateTopic = Topics::SLOT_STATE,
     .readIntervalMs = Config::TELEMETRY_READ_INTERVAL_MS,
     .publishIntervalMs = Config::TELEMETRY_INTERVAL_MS,
-    .slotThresholds = SlotLogic::OccupancyThresholds{
+    .thresholds = SlotLogic::OccupancyThresholds{
         Config::SLOT_OCCUPIED_CM,
         Config::SLOT_EMPTY_CM
-    },
-    .ldrAdcDark = Config::LDR_ADC_DARK,
-    .ldrAdcBright = Config::LDR_ADC_BRIGHT,
-    .ldrChangeThresholdPct = Config::LDR_CHANGE_THRESHOLD_PCT
+    }
 };
 
-CommandDispatcher::Config commandConfig{
-    .gateCmdTopic = Topics::GATE_CMD,
-    .gateStateTopic = Topics::GATE_STATE,
-    .ledCmdTopic = Topics::LED_CMD,
-    .ledStateTopic = Topics::LED_STATE,
+constexpr LightTelemetry::Config lightTelemetryConfig{
+    .stateTopic = Topics::LIGHT_STATE,
+    .readIntervalMs = Config::TELEMETRY_READ_INTERVAL_MS,
+    .publishIntervalMs = Config::TELEMETRY_INTERVAL_MS,
+    .ldrAdcDark = Config::LDR_ADC_DARK,
+    .ldrAdcBright = Config::LDR_ADC_BRIGHT,
+    .changeThresholdPct = Config::LDR_CHANGE_THRESHOLD_PCT
+};
+
+constexpr GateController::Config gateControllerConfig{
+    .cmdTopic = Topics::GATE_CMD,
+    .stateTopic = Topics::GATE_STATE
+};
+
+constexpr LedController::Config ledControllerConfig{
+    .cmdTopic = Topics::LED_CMD,
+    .stateTopic = Topics::LED_STATE
+};
+
+constexpr CommandDispatcher::Config commandConfig{
     .deviceStatusTopic = Topics::DEVICE_STATUS
 };
 
-TelemetryPublisher telemetryPublisher(telemetryConfig, ultrasonic, lightSensor, mqttLink);
-CommandDispatcher commandDispatcher(commandConfig, barrier, statusLed, mqttLink);
+SlotTelemetry slotTelemetry(slotTelemetryConfig, ultrasonic, mqttLink);
+LightTelemetry lightTelemetry(lightTelemetryConfig, lightSensor, mqttLink);
+GateController gateController(gateControllerConfig, barrier, mqttLink);
+LedController ledController(ledControllerConfig, statusLed, mqttLink);
+ICommandHandler* const commandHandlers[] = { &gateController, &ledController };
+CommandDispatcher commandDispatcher(
+    commandConfig,
+    commandHandlers,
+    sizeof(commandHandlers) / sizeof(commandHandlers[0]),
+    mqttLink
+);
 
 void onMqttMessage(const char* topic, const uint8_t* payload, unsigned int length) {
     commandDispatcher.handleCommand(topic, payload, length, millis());
@@ -116,7 +141,8 @@ bool onMqttConnected() {
     if (!commandDispatcher.onConnected(millis())) {
         return false;
     }
-    telemetryPublisher.reset();
+    slotTelemetry.reset();
+    lightTelemetry.reset();
     return true;
 }
 } // anonymous namespace
@@ -146,7 +172,9 @@ void loop() {
         mqttLink.loop();
 
         if (mqttLink.isConnected()) {
-            telemetryPublisher.loop(millis());
+            const uint32_t nowMs = millis();
+            slotTelemetry.loop(nowMs);
+            lightTelemetry.loop(nowMs);
         }
     }
     delay(5);
