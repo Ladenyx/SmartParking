@@ -2,27 +2,32 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "command_handler.h"
 #include "ports.h"
 
-/// @brief Decodes incoming gate/LED commands, drives the actuators, and publishes Ack/state messages.
+/// @brief Routes incoming MQTT commands to registered ICommandHandler instances and coordinates session birth.
+/// @note The handlers array, every ICommandHandler* element, config.deviceStatusTopic,
+///       and mqtt must remain valid and outlive this CommandDispatcher instance.
 class CommandDispatcher {
 public:
     struct Config {
-        const char* gateCmdTopic;
-        const char* gateStateTopic;
-        const char* ledCmdTopic;
-        const char* ledStateTopic;
         const char* deviceStatusTopic;
     };
 
+    /// @brief Construct a dispatcher over an external handler table and MQTT client.
+    /// @note Callers must ensure handlers, all referenced handler objects,
+    ///       config.deviceStatusTopic, and mqtt outlive the CommandDispatcher instance.
     CommandDispatcher(
         const Config& config,
-        IGate& gate,
-        ILed& led,
+        ICommandHandler* const* handlers,
+        size_t handlerCount,
         IMqttClient& mqtt
     );
 
-    /// @brief Decode and execute an incoming gate or LED command, publishing an Ack when cmd_id is valid.
+    CommandDispatcher(const CommandDispatcher&) = delete;
+    CommandDispatcher& operator=(const CommandDispatcher&) = delete;
+
+    /// @brief Dispatch an incoming command message to the first matching handler.
     void handleCommand(
         const char* topic,
         const uint8_t* payload,
@@ -30,15 +35,12 @@ public:
         uint32_t nowMs
     );
 
-    /// @brief Subscribe to command topics, publish ONLINE birth message, and publish initial gate/LED states.
+    /// @brief Subscribe to all handler command topics, publish ONLINE birth message, and sync initial states.
     bool onConnected(uint32_t nowMs);
 
 private:
     const Config _config;
-    IGate& _gate;
-    ILed& _led;
+    ICommandHandler* const* const _handlers;
+    const size_t _handlerCount;
     IMqttClient& _mqtt;
-
-    void publishGateAck(const char* cmdId, bool ok, const char* error, uint32_t nowMs);
-    void publishLedAck(const char* cmdId, bool ok, const char* error, uint32_t nowMs);
 };
