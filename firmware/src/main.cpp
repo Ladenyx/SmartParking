@@ -6,7 +6,8 @@
 #include "actuators/status_led.h"
 #include "net/wifi_portal.h"
 #include "net/mqtt_link.h"
-#include "app/telemetry.h"
+#include <telemetry_publisher.h>
+#include <command_dispatcher.h>
 #include <protocol_codec.h>
 #include "config.h"
 #include "pins.h"
@@ -81,6 +82,43 @@ Barrier barrier(barrierConfig);
 StatusLed statusLed(statusLedConfig);
 WifiPortal wifiPortal(wifiPortalConfig);
 MqttLink mqttLink(mqttLinkConfig);
+
+TelemetryPublisher::Config telemetryConfig{
+    .slotStateTopic = Topics::SLOT_STATE,
+    .lightStateTopic = Topics::LIGHT_STATE,
+    .readIntervalMs = Config::TELEMETRY_READ_INTERVAL_MS,
+    .publishIntervalMs = Config::TELEMETRY_INTERVAL_MS,
+    .slotThresholds = SlotLogic::OccupancyThresholds{
+        Config::SLOT_OCCUPIED_CM,
+        Config::SLOT_EMPTY_CM
+    },
+    .ldrAdcDark = Config::LDR_ADC_DARK,
+    .ldrAdcBright = Config::LDR_ADC_BRIGHT,
+    .ldrChangeThresholdPct = Config::LDR_CHANGE_THRESHOLD_PCT
+};
+
+CommandDispatcher::Config commandConfig{
+    .gateCmdTopic = Topics::GATE_CMD,
+    .gateStateTopic = Topics::GATE_STATE,
+    .ledCmdTopic = Topics::LED_CMD,
+    .ledStateTopic = Topics::LED_STATE,
+    .deviceStatusTopic = Topics::DEVICE_STATUS
+};
+
+TelemetryPublisher telemetryPublisher(telemetryConfig, ultrasonic, lightSensor, mqttLink);
+CommandDispatcher commandDispatcher(commandConfig, barrier, statusLed, mqttLink);
+
+void onMqttMessage(const char* topic, const uint8_t* payload, unsigned int length) {
+    commandDispatcher.handleCommand(topic, payload, length, millis());
+}
+
+bool onMqttConnected() {
+    if (!commandDispatcher.onConnected(millis())) {
+        return false;
+    }
+    telemetryPublisher.reset();
+    return true;
+}
 } // anonymous namespace
 
 void setup() {
@@ -93,19 +131,11 @@ void setup() {
     barrier.init();
     statusLed.init();
 
-    Telemetry::init(
-        ultrasonic,
-        lightSensor,
-        barrier,
-        statusLed,
-        mqttLink
-    );
-
     wifiPortal.connectOrStartPortal();
 
     mqttLink.init(
-        Telemetry::handleCommand,
-        Telemetry::onMqttConnected
+        onMqttMessage,
+        onMqttConnected
     );
 }
 
@@ -116,7 +146,7 @@ void loop() {
         mqttLink.loop();
 
         if (mqttLink.isConnected()) {
-            Telemetry::loop();
+            telemetryPublisher.loop(millis());
         }
     }
     delay(5);
