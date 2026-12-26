@@ -3,8 +3,9 @@
 #include <stdint.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
+#include <ports.h>
 
-class MqttLink {
+class MqttLink : public IMqttClient {
 public:
     struct Config {
         const char* host;
@@ -34,8 +35,8 @@ public:
     void init(MessageHandler onMessage, ConnectedHandler onConnected);
     bool isConnected();
     void loop();
-    bool publishRetained(const char* topic, const char* payload);
-    bool subscribeCmd(const char* topic);
+    bool publishRetained(const char* topic, const char* payload) override;
+    bool subscribeCmd(const char* topic) override;
 
 private:
     const Config _config;

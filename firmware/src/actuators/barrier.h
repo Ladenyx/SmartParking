@@ -2,9 +2,10 @@
 
 #include <stdint.h>
 #include <gate_type.h>
+#include <ports.h>
 #include <ESP32Servo.h>
 
-class Barrier {
+class Barrier : public IGate {
 public:
     struct Config {
         uint8_t pin;
@@ -16,8 +17,8 @@ public:
     explicit Barrier(const Config& config);
 
     void init();
-    bool apply(GateType::GateAction action, const char*& outError);
-    GateType::GateState currentState() const;
+    bool apply(GateType::GateAction action, const char*& outError) override;
+    GateType::GateState currentState() const override;
     
 private:
     const Config _config;
