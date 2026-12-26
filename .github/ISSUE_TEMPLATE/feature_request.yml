@@ -1,0 +1,41 @@
+name: Feature Request
+description: Propose a new feature or improvement for SmartParking.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Firmware (ESP32 / C++)
+        - Node-RED Backend
+        - Web Platform (TypeScript / PostgreSQL)
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: Explain what problem this solves or why this change is useful.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the approach you have in mind, including any MQTT contract or hardware changes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: How will we verify that this feature is complete?
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
