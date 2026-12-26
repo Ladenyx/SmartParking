@@ -58,7 +58,7 @@ Chạy song song với Chặng 2a. Toàn bộ dữ liệu giả lập gửi qua 
 
 Giai đoạn này đáp ứng trực tiếp tiêu chí xét cộng tối đa 1 điểm sản phẩm thật (đóng gói gọn trong hộp gần tương đồng thiết kế 3D).
 
-- **Lắp đặt vào mô hình (cả hai):** bố trí ESP32, breadboard MB-102, cầu chia áp, jack DC nguồn, HC-SR04, LDR, IR, còi, Servo thanh chắn và đèn RGB đúng vị trí trên thiết kế 3D trong [PROPOSAL.pdf](../../references/PROPOSAL.pdf).
+- **Lắp đặt vào mô hình (cả hai):** bố trí ESP32, breadboard MB-102, cầu chia áp, jack DC nguồn, HC-SR04, LDR, IR, còi, Servo thanh chắn và đèn RGB theo thiết kế 3D của mô hình.
 - **Hiệu chỉnh lại thông số trên hộp thật:**
   - Quân đo lại khoảng cách trống và có xe mô hình thực tế để cập nhật ngưỡng `EMPTY`/`OCCUPIED` kèm vùng trễ chống nhiễu cho HC-SR04, đồng thời cập nhật lại mốc sáng tối cho LDR tại vị trí lắp cố định.
   - Phát tinh chỉnh lại góc đóng và góc mở của Servo SG90 để thanh chắn không va khung hộp và không kẹt bánh răng.

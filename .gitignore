@@ -1,4 +1,19 @@
+# Local agent & scratch directories
 .agents/
-node_modules
 AGENTS.md
+.tmp/
+
+# Dependencies
+node_modules/
+
+# Secrets & local environment files
 secrets.h
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~
