@@ -3,8 +3,9 @@
 #include <stdint.h>
 #include <Adafruit_NeoPixel.h>
 #include <led_type.h>
+#include <ports.h>
 
-class StatusLed {
+class StatusLed : public ILed {
 public:
     struct Config {
         uint8_t pin;
@@ -15,8 +16,8 @@ public:
     explicit StatusLed(const Config& config);
 
     void init();
-    void setColor(LedType::LedColor color);
-    LedType::LedColor currentColor() const;
+    void setColor(LedType::LedColor color) override;
+    LedType::LedColor currentColor() const override;
 
 private:
     const Config _config;
