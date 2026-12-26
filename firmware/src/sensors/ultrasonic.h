@@ -1,8 +1,9 @@
 #pragma once
 
 #include <stdint.h>
+#include <ports.h>
 
-class UltrasonicSensor {
+class UltrasonicSensor : public IDistanceSensor {
 public:
     struct Config {
         uint8_t triggerPin;
@@ -14,7 +15,7 @@ public:
 
     explicit UltrasonicSensor(const Config& config);
     void init();
-    bool readDistanceCm(float& outCm) const;
+    bool readDistanceCm(float& outCm) const override;
 
 private:
     const Config _config;
